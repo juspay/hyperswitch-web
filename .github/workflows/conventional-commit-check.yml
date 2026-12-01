@@ -40,7 +40,7 @@ jobs:
       - name: Verify PR title follows conventional commit standards
         id: pr_title_check
         if: ${{ github.event_name != 'merge_group' }}
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         continue-on-error: true
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -79,7 +79,7 @@ jobs:
       - name: Verify commit message follows conventional commit standards
         id: commit_message_check
         if: ${{ github.event_name == 'merge_group' }}
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         continue-on-error: false
         env:
           COMMIT_MESSAGE: ${{ github.event.merge_group.head_commit.message }}
