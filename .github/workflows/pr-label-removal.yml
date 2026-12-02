@@ -20,14 +20,14 @@ on:
         required: true
         type: number
 
+permissions:
+  issues: write
+
 jobs:
   pr-label:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v2
-
       - name: Remove all labels and add 'closed'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -36,7 +36,7 @@ jobs:
           echo "PR number: $PR_NUMBER"
 
           echo "Fetching current labels..."
-          RESPONSE=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+          RESPONSE=$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}")
 
@@ -51,7 +51,7 @@ jobs:
           else
             for LABEL in $EXISTING_LABELS; do
               echo "Removing label: $LABEL"
-              curl -X DELETE \
+              curl --fail-with-body -X DELETE \
                 -H "Authorization: Bearer $GH_TOKEN" \
                 -H "Accept: application/vnd.github.v3+json" \
                 "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/${LABEL}"
@@ -59,7 +59,7 @@ jobs:
           fi
 
           echo "Adding 'closed' label..."
-          curl -X POST \
+          curl --fail-with-body -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
             --data '{"labels":["closed"]}' \

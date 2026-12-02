@@ -44,7 +44,7 @@ jobs:
 
     steps:
       - name: Check admin permissions
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             try {
@@ -81,18 +81,22 @@ jobs:
             }
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          token: ${{ github.token }}
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: ".nvmrc"
 
       - name: Validate and process version
         id: version
+        env:
+          VERSION_MODE: ${{ inputs.version_mode }}
+          VERSION_TYPE: ${{ inputs.version_type }}
+          STABLE_VERSION: ${{ inputs.stable_version }}
         run: |
           # Get current version from package.json
           CURRENT_VERSION=$(node -p "require('./package.json').version")
@@ -160,19 +164,16 @@ jobs:
           }
 
           # Determine version based on mode
-          VERSION_MODE="${{ github.event.inputs.version_mode }}"
-
           echo "🔍 Debug: VERSION_MODE = '$VERSION_MODE'"
-          echo "🔍 Debug: Custom version input = '${{ github.event.inputs.stable_version }}'"
+          echo "🔍 Debug: Custom version input = '$STABLE_VERSION'"
 
           if [ "$VERSION_MODE" = "auto" ]; then
             # Auto-bump version
-            VERSION_TYPE="${{ github.event.inputs.version_type }}"
             NEW_VERSION=$(bump_version "$CURRENT_VERSION" "$VERSION_TYPE")
             echo "🔄 Auto-bumping $VERSION_TYPE version: $CURRENT_VERSION → $NEW_VERSION"
           elif [ "$VERSION_MODE" = "custom" ]; then
             # Custom version
-            NEW_VERSION="${{ github.event.inputs.stable_version }}"
+            NEW_VERSION="$STABLE_VERSION"
             
             echo "🔍 Debug: Processing custom version: '$NEW_VERSION'"
             
@@ -217,14 +218,14 @@ jobs:
           echo "✅ Version will be bumped from $CURRENT_VERSION to $NEW_VERSION"
 
       - name: Update package.json version and regenerate lock file
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
         run: |
-          NEW_VERSION="${{ steps.version.outputs.new_version }}"
-
           # Update package.json
           node -e "
             const fs = require('fs');
             const pkg = require('./package.json');
-            pkg.version = '$NEW_VERSION';
+            pkg.version = process.env.NEW_VERSION;
             fs.writeFileSync('./package.json', JSON.stringify(pkg, null, 2) + '\n');
           "
 
@@ -236,10 +237,14 @@ jobs:
 
       - name: Create version bump branch and commit
         id: version_bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
         run: |
-          NEW_VERSION="${{ steps.version.outputs.new_version }}"
           BRANCH_NAME="release/bump-version-to-$NEW_VERSION"
 
+          # Read the token from this step's environment without persisting it.
+          gh auth setup-git
           git config --global user.email "action@github.com"
           git config --global user.name "GitHub Action"
 
@@ -268,10 +273,13 @@ jobs:
 
       - name: Create and push tag
         id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
         run: |
-          NEW_VERSION="${{ steps.version.outputs.new_version }}"
           TAG_NAME="v$NEW_VERSION"
 
+          gh auth setup-git
           git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
           git push origin "$TAG_NAME"
 
@@ -281,17 +289,22 @@ jobs:
       - name: Create Pull Request
         id: cpr
         continue-on-error: true
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          CURRENT_VERSION: ${{ steps.version.outputs.current_version }}
+          BRANCH_NAME: ${{ steps.version_bump.outputs.branch_name }}
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
         with:
           script: |
-            const newVersion = '${{ steps.version.outputs.new_version }}';
-            const branchName = '${{ steps.version_bump.outputs.branch_name }}';
-            const repoUrl = `https://github.com/${{ github.repository }}`;
+            const newVersion = process.env.NEW_VERSION;
+            const branchName = process.env.BRANCH_NAME;
+            const repoUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}`;
             const prUrl = `${repoUrl}/compare/main...${branchName}?expand=1`;
 
             const prBody = `## Version Bump to ${newVersion}
 
-            This PR bumps the version from ${{ steps.version.outputs.current_version }} to ${newVersion}.
+            This PR bumps the version from ${process.env.CURRENT_VERSION} to ${newVersion}.
 
             **Changes:**
             - Updated \`package.json\` version field
@@ -303,7 +316,7 @@ jobs:
             1. Review and merge this PR
             2. Manually create the GitHub release from the tag after merging
 
-            **Tag Created:** \`${{ steps.tag.outputs.tag_name }}\` has been created and pushed.`;
+            **Tag Created:** \`${process.env.TAG_NAME}\` has been created and pushed.`;
 
             try {
               // Try to create PR automatically
@@ -336,20 +349,27 @@ jobs:
             }
 
       - name: Display Results and Next Steps
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          CURRENT_VERSION: ${{ steps.version.outputs.current_version }}
+          PR_NUMBER: ${{ steps.cpr.outputs.pull-request-number }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+          PR_OPERATION: ${{ steps.cpr.outputs.pull-request-operation }}
+          BRANCH_NAME: ${{ steps.cpr.outputs.pull-request-branch }}
         with:
           script: |
-            const newVersion = '${{ steps.version.outputs.new_version }}';
-            const prNumber = '${{ steps.cpr.outputs.pull-request-number }}';
-            const prUrl = '${{ steps.cpr.outputs.pull-request-url }}';
-            const prOperation = '${{ steps.cpr.outputs.pull-request-operation }}';
-            const branchName = '${{ steps.cpr.outputs.pull-request-branch }}' || `release/bump-version-to-${newVersion}`;
-            const repoUrl = `https://github.com/${{ github.repository }}`;
+            const newVersion = process.env.NEW_VERSION;
+            const prNumber = process.env.PR_NUMBER;
+            const prUrl = process.env.PR_URL;
+            const prOperation = process.env.PR_OPERATION;
+            const branchName = process.env.BRANCH_NAME || `release/bump-version-to-${newVersion}`;
+            const repoUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}`;
             const manualPrUrl = `${repoUrl}/compare/main...${branchName}?expand=1`;
 
             const prBody = `## Version Bump to ${newVersion}
 
-            This PR bumps the version from ${{ steps.version.outputs.current_version }} to ${newVersion}.
+            This PR bumps the version from ${process.env.CURRENT_VERSION} to ${newVersion}.
 
             **Changes:**
             - Updated \`package.json\` version field  
@@ -371,7 +391,7 @@ jobs:
                 .addHeading('🎉 Version Bump PR Created Successfully')
                 .addTable([
                   [{data: 'Previous Version', header: true}, {data: 'New Version', header: true}, {data: 'PR Number', header: true}, {data: 'Tag Created', header: true}],
-                  ['${{ steps.version.outputs.current_version }}', newVersion, `#${prNumber}`, 'v' + newVersion]
+                  [process.env.CURRENT_VERSION, newVersion, `#${prNumber}`, 'v' + newVersion]
                 ])
                 .addLink('View Pull Request', prUrl)
                 .addHeading('📋 Next Steps')
@@ -390,7 +410,7 @@ jobs:
                 .addHeading('📋 Version Bump Changes Ready')
                 .addTable([
                   [{data: 'Previous Version', header: true}, {data: 'New Version', header: true}, {data: 'Branch', header: true}, {data: 'Tag Created', header: true}],
-                  ['${{ steps.version.outputs.current_version }}', newVersion, branchName, 'v' + newVersion]
+                  [process.env.CURRENT_VERSION, newVersion, branchName, 'v' + newVersion]
                 ])
                 .addHeading('⚠️ Automatic PR Creation Failed')
                 .addRaw(`<p><strong>Reason:</strong> The automatic PR creation failed.</p>`)
