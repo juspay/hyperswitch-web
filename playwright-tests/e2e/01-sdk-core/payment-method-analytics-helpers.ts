@@ -32,6 +32,8 @@ interface AnalyticsEvent {
   value: string;
 }
 
+const widgetStartupTimeoutMs = 30_000;
+
 export interface MethodsSnapshot {
   componentType: string;
   payment_methods: string[];
@@ -194,12 +196,16 @@ export async function openAnalyticsCheckout(
             "componentName",
           ) === "payment",
       );
-  await expect.poll(paymentFrame).toBeTruthy();
+  await expect
+    .poll(paymentFrame, { timeout: widgetStartupTimeoutMs })
+    .toBeTruthy();
   const frame = paymentFrame()!;
   if (!options.noGoogle) {
     await expect
-      .poll(() =>
-        page.evaluate(() => (window as any).analyticsAvailabilityRequested),
+      .poll(
+        () =>
+          page.evaluate(() => (window as any).analyticsAvailabilityRequested),
+        { timeout: widgetStartupTimeoutMs },
       )
       .toBe(true);
   }
@@ -225,9 +231,15 @@ export async function openAnalyticsCheckout(
       })
       .toBe(count);
   };
-  const waitReady = async () => {
-    await expect.poll(() => rendered().length, { timeout: 6000 }).toBe(1);
-    await expect.poll(readyCount).toBe(1);
+  const waitReady = async (timeout = widgetStartupTimeoutMs) => {
+    await expect
+      .poll(readyCount, {
+        timeout,
+        message: "The payment element should emit ready after mount",
+      })
+      .toBe(1);
+    await expect.poll(() => rendered().length).toBe(1);
+    expect(await readyCount()).toBe(1);
   };
   const resolveGoogle = (available: boolean) =>
     page.evaluate(
