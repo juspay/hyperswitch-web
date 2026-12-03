@@ -185,7 +185,10 @@ let loadApplePaySdk = () =>
           script->Window.addScriptEventListener("error", () => resolveScript())
         })
         applePaySdkScriptPromiseRef := Some(scriptPromise)
-        scriptPromise->Promise.thenResolve(() => resolve())->ignore
+        scriptPromise
+        ->Promise.thenResolve(() => resolve())
+        ->Promise.catch(_ => Promise.resolve())
+        ->ignore
         setTimeout(() => resolve(), applePaySdkLoadTimeout)->ignore
       }
     )
