@@ -41,7 +41,7 @@ jobs:
                 repo: context.repo.repo,
                 issue_number,
               })).data.user.login;
-            github.rest.issues.addAssignees({
+            await github.rest.issues.addAssignees({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number,
