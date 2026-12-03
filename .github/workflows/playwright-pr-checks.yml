@@ -56,14 +56,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # Companion PR #25 supplies the widget-ref API exercised by the React
       # integration specs. Pin its reviewed source so fork PRs need no secrets.
       - name: Checkout React wrapper
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: juspay/react-hyper-js
           ref: 723616051c362c61b3ac1c35c8c4abf76b45e8d9
