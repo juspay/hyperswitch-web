@@ -64,6 +64,206 @@ let getApplePayFromResponse = (
   bodyDict->mergeAndFlattenToTuples(requiredFieldsBody)
 }
 
+let applePaySdkUrl = "https://applepay.cdn-apple.com/jsapi/v1.3.8/apple-pay-sdk.js"
+let applePaySdkIntegrity = "sha384-u/9mOkmShCO0v+dqCAZFhiutJuORfzvuyM5i+676iy7mLSWS6rlllHrIt15f/mqH"
+let applePayButtonTag = "apple-pay-button"
+let applePaySdkLoadTimeout = 3000
+let applePayCapabilitiesTimeout = 3000
+
+let redirectSdkBeforeUnload = (script: Dom.element) => {
+  let noop = () => ()
+  switch Window.window->Window.getBeforeUnloadDescriptor->Nullable.toOption {
+  | Some(descriptor) =>
+    switch (descriptor.configurable, descriptor.get, descriptor.set) {
+    | (Some(true), Some(nativeGet), Some(nativeSet)) =>
+      let isSdkScriptRunning = () =>
+        Window.currentScript->Nullable.toOption->Option.mapOr(false, current => current === script)
+      try {
+        Window.window->Window.defineBeforeUnload({
+          configurable: true,
+          enumerable: ?descriptor.enumerable,
+          get: () => nativeGet->Window.callBeforeUnloadGetter(Window.window),
+          set: handler =>
+            if isSdkScriptRunning() {
+              switch handler->Nullable.toOption {
+              | Some(sdkHandler) if Type.typeof(sdkHandler) === #function =>
+                Window.addEventListener("beforeunload", sdkHandler)
+              | _ => ()
+              }
+            } else {
+              nativeSet->Window.callBeforeUnloadSetter(Window.window, handler)
+            },
+        })
+        () =>
+          try {
+            Window.window->Window.defineBeforeUnload(descriptor)
+          } catch {
+          | _ => ()
+          }
+      } catch {
+      | _ => noop
+      }
+    | _ => noop
+    }
+  | None => noop
+  }
+}
+
+let appendApplePaySdkScript = () => {
+  let script = Window.createElement("script")
+  script->Window.elementSrc(applePaySdkUrl)
+  script->Window.setScriptAsync(true)
+  script->Window.setCrossOrigin("anonymous")
+  script->Window.setIntegrity(applePaySdkIntegrity)
+  let restoreBeforeUnload = redirectSdkBeforeUnload(script)
+  script->Window.addScriptEventListener("load", restoreBeforeUnload)
+  script->Window.addScriptEventListener("error", restoreBeforeUnload)
+  Window.head->Window.appendChildElement(script)
+  script
+}
+
+let getOrCreateApplePaySdkScript = () =>
+  switch Window.querySelector(`script[src="${applePaySdkUrl}"]`)->Nullable.toOption {
+  | Some(script) => script
+  | None => appendApplePaySdkScript()
+  }
+
+let supportsApplePayCapabilities = (session: session) =>
+  session.applePayCapabilities->Nullable.toOption->Option.isSome
+
+let isNativeApplePayButtonSupported = () =>
+  try {
+    Window.cssSupports("-webkit-appearance", "-apple-pay-button")
+  } catch {
+  | _ => false
+  }
+
+let isMobileThirdPartyBrowser = () =>
+  Window.userAgentData->Nullable.toOption->Option.mapOr(false, data => data.mobile)
+
+let hasApplePaySession = () => sessionForApplePay->Nullable.toOption->Option.isSome
+
+let getApplePaySessionToken = sessionsJson =>
+  sessionsJson
+  ->getDictFromJson
+  ->getArray("session_token")
+  ->Array.find(token => token->getDictFromJson->getString("wallet_name", "") === "apple_pay")
+
+let getMerchantIdentifierFromSessionToken = token =>
+  token
+  ->getDictFromJson
+  ->getDictFromDict("payment_request_data")
+  ->getString("merchant_identifier", "")
+
+let hasNonEmptyDict = (dict, key) => dict->getDictFromDict(key)->Dict.keysToArray->Array.length > 0
+
+let isApplePaySessionTokenUsable = token => {
+  let tokenDict = token->getDictFromJson
+  if tokenDict->getBool("delayed_session_token", false) {
+    isNativeApplePayButtonSupported()
+  } else {
+    tokenDict->hasNonEmptyDict("session_token_data") &&
+      tokenDict->hasNonEmptyDict("payment_request_data")
+  }
+}
+
+let applePaySdkLoadPromiseRef: ref<option<promise<unit>>> = ref(None)
+// Settles only when the SDK script loads or fails, without the load timeout.
+let applePaySdkScriptPromiseRef: ref<option<promise<unit>>> = ref(None)
+
+let loadApplePaySdk = () =>
+  switch applePaySdkLoadPromiseRef.contents {
+  | Some(loadPromise) => loadPromise
+  | None =>
+    let loadPromise = Promise.make((resolve, _) =>
+      if hasApplePaySession() || isMobileThirdPartyBrowser() {
+        resolve()
+      } else {
+        let script = getOrCreateApplePaySdkScript()
+        let scriptPromise = Promise.make((resolveScript, _) => {
+          script->Window.addScriptEventListener("load", () => resolveScript())
+          script->Window.addScriptEventListener("error", () => resolveScript())
+        })
+        applePaySdkScriptPromiseRef := Some(scriptPromise)
+        scriptPromise
+        ->Promise.thenResolve(() => resolve())
+        ->Promise.catch(_ => Promise.resolve())
+        ->ignore
+        setTimeout(() => resolve(), applePaySdkLoadTimeout)->ignore
+      }
+    )
+    applePaySdkLoadPromiseRef := Some(loadPromise)
+    loadPromise
+  }
+
+let loadApplePayButton = () =>
+  switch Window.customElements->Nullable.toOption {
+  | None => Promise.resolve(false)
+  | Some(registry) =>
+    loadApplePaySdk()->Promise.then(_ =>
+      registry->Window.whenDefined(applePayButtonTag)->Promise.thenResolve(_ => true)
+    )
+  }
+
+let getStatusFromCanMakePayments = (session: session) =>
+  try {
+    session.canMakePayments() ? PaymentCredentialStatusUnknown : ApplePayUnsupported
+  } catch {
+  | err =>
+    Console.warn2("[ApplePay] canMakePayments failed:", err)
+    ApplePayUnsupported
+  }
+
+let getPaymentCredentialStatus = (~merchantIdentifier) => {
+  open Promise
+  loadApplePaySdk()
+  ->then(_ =>
+    switch sessionForApplePay->Nullable.toOption {
+    | None => resolve(ApplePayUnsupported)
+    | Some(session) if merchantIdentifier === "" || !supportsApplePayCapabilities(session) =>
+      resolve(getStatusFromCanMakePayments(session))
+    | Some(session) =>
+      [
+        session
+        ->callApplePayCapabilities(merchantIdentifier)
+        ->thenResolve(response =>
+          response.paymentCredentialStatus->Option.mapOr(
+            getStatusFromCanMakePayments(session),
+            paymentCredentialStatusFromString,
+          )
+        ),
+        Promise.make((resolve, _) =>
+          setTimeout(
+            () => resolve(getStatusFromCanMakePayments(session)),
+            applePayCapabilitiesTimeout,
+          )->ignore
+        ),
+      ]
+      ->Promise.race
+      ->catch(err => {
+        Console.warn2("[ApplePay] applePayCapabilities failed:", err)
+        resolve(getStatusFromCanMakePayments(session))
+      })
+    }
+  )
+  ->catch(_ => resolve(ApplePayUnsupported))
+}
+
+let onLateApplePayAvailability = (~merchantIdentifier, onAvailable) =>
+  switch applePaySdkScriptPromiseRef.contents {
+  | Some(scriptPromise) if !hasApplePaySession() =>
+    scriptPromise
+    ->Promise.then(_ => getPaymentCredentialStatus(~merchantIdentifier))
+    ->Promise.thenResolve(status =>
+      if status->shouldShowApplePay {
+        onAvailable(status)
+      }
+    )
+    ->Promise.catch(_ => Promise.resolve())
+    ->ignore
+  | _ => ()
+  }
+
 let startApplePaySession = (
   ~paymentRequest,
   ~applePaySessionRef,
@@ -213,7 +413,7 @@ let startApplePaySession = (
   }
 
   ssn.onpaymentauthorized = event => {
-    ssn.completePayment({"status": ssn.\"STATUS_SUCCESS"}->Identity.anyTypeToJson)
+    ssn.completePayment({"status": getStatusSuccess()}->Identity.anyTypeToJson)
     applePaySessionRef := Nullable.null
     let value = "Payment Data Filled: New Payment Method"
     logger.setLogInfo(~value, ~eventName=PAYMENT_DATA_FILLED, ~paymentMethod="APPLE_PAY")
@@ -506,11 +706,11 @@ let handleApplePayBraintreePaymentSession = (
           | Some(ssn) =>
             switch err->Nullable.toOption {
             | None => {
-                sessions.completePayment(ssn.\"STATUS_SUCCESS"->JSON.Encode.string)
+                sessions.completePayment(ssn.\"STATUS_SUCCESS"->JSON.Encode.int)
                 onSuccess(payload.nonce)
               }
             | Some(_) => {
-                sessions.completePayment(ssn.\"STATUS_FAILURE"->JSON.Encode.string)
+                sessions.completePayment(ssn.\"STATUS_FAILURE"->JSON.Encode.int)
                 onError("ApplePay Tokenization Failed"->JSON.Encode.string)
               }
             }

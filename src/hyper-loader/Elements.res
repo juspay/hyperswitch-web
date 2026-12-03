@@ -165,9 +165,9 @@ let make = (
       })
       ->Option.getOr("")
     let addFrameMessageListener = (mountedIframeRef, handler, activity) =>
-      mountedIframeRef->Nullable.toOption->Option.forEach(frame =>
-        WidgetRegistry.addMessageListener(frame, handler, activity)
-      )
+      mountedIframeRef
+      ->Nullable.toOption
+      ->Option.forEach(frame => WidgetRegistry.addMessageListener(frame, handler, activity))
     let addWalletMessageListener = (mountedIframeRef, handler, activity, ~allowSelf=false) => {
       let routeId = walletRouteId(mountedIframeRef)
       let listenerId =
@@ -380,8 +380,9 @@ let make = (
       setIframeRef(ref)
     }
     let getElement = componentName => {
-      WidgetRegistry.getMountedElement(iframeRef, componentName)
-      ->Option.orElse(savedPaymentElement->Dict.get(componentName))
+      WidgetRegistry.getMountedElement(iframeRef, componentName)->Option.orElse(
+        savedPaymentElement->Dict.get(componentName),
+      )
     }
     let update = newOptions => {
       let newOptionsDict = newOptions->getDictFromJson
@@ -602,41 +603,73 @@ let make = (
               | _ => false
               }
             ) {
-              switch ApplePayTypes.sessionForApplePay->Nullable.toOption {
-              | Some(session) =>
-                try {
-                  if session.canMakePayments() {
-                    let msg = [
-                      ("hyperApplePayCanMakePayments", true->JSON.Encode.bool),
-                      ("walletRoutingId", walletRouteId(mountedIframeRef)->JSON.Encode.string),
-                      ("componentName", componentName->JSON.Encode.string),
-                    ]
-                    messageTopWindow(msg, ~targetOrigin=Window.Location.origin)
-                  } else {
-                    Console.error("CANNOT MAKE PAYMENT USING APPLE PAY")
-                    logger.setLogInfo(
-                      ~value="CANNOT MAKE PAYMENT USING APPLE PAY",
-                      ~eventName=APPLE_PAY_FLOW,
-                      ~paymentMethod="APPLE_PAY",
-                      ~logType=ERROR,
-                    )
-                    postApplePayUnavailable()
-                  }
-                } catch {
-                | exn => {
-                    let exnString = exn->anyTypeToJson->JSON.stringify
-                    Console.error("CANNOT MAKE PAYMENT USING APPLE PAY: " ++ exnString)
-                    logger.setLogInfo(
-                      ~value=exnString,
-                      ~eventName=APPLE_PAY_FLOW,
-                      ~paymentMethod="APPLE_PAY",
-                      ~logType=ERROR,
-                    )
-                    postApplePayUnavailable()
-                  }
-                }
-              | None => postApplePayUnavailable()
+              let postApplePayAvailable = status => {
+                logger.setLogInfo(
+                  ~value=`APPLE PAY AVAILABLE: ${status->ApplePayTypes.paymentCredentialStatusToString}`,
+                  ~eventName=APPLE_PAY_FLOW,
+                  ~paymentMethod="APPLE_PAY",
+                )
+                let msg = [
+                  ("hyperApplePayCanMakePayments", true->JSON.Encode.bool),
+                  ("walletRoutingId", walletRouteId(mountedIframeRef)->JSON.Encode.string),
+                  ("componentName", componentName->JSON.Encode.string),
+                ]
+                messageTopWindow(msg, ~targetOrigin=Window.Location.origin)
               }
+              let reportApplePayUnavailable = reason => {
+                Console.error("CANNOT MAKE PAYMENT USING APPLE PAY")
+                logger.setLogInfo(
+                  ~value=`CANNOT MAKE PAYMENT USING APPLE PAY: ${reason}`,
+                  ~eventName=APPLE_PAY_FLOW,
+                  ~paymentMethod="APPLE_PAY",
+                  ~logType=ERROR,
+                )
+                postApplePayUnavailable()
+              }
+              let checkPaymentCredentialStatus = merchantIdentifier =>
+                ApplePayHelpers.getPaymentCredentialStatus(
+                  ~merchantIdentifier,
+                )->Promise.thenResolve(status =>
+                  if status->ApplePayTypes.shouldShowApplePay {
+                    postApplePayAvailable(status)
+                  } else {
+                    reportApplePayUnavailable(status->ApplePayTypes.paymentCredentialStatusToString)
+                    ApplePayHelpers.onLateApplePayAvailability(
+                      ~merchantIdentifier,
+                      postApplePayAvailable,
+                    )
+                  }
+                )
+
+              sessionTokensDataPromise.contents
+              ->Promise.then(sessionsJson =>
+                switch sessionsJson->ApplePayHelpers.getApplePaySessionToken {
+                | Some(token) if token->ApplePayHelpers.isApplePaySessionTokenUsable =>
+                  token
+                  ->ApplePayHelpers.getMerchantIdentifierFromSessionToken
+                  ->checkPaymentCredentialStatus
+                | Some(_) =>
+                  reportApplePayUnavailable("apple_pay session token cannot start a session")
+                  Promise.resolve()
+                | None =>
+                  // No apple_pay session token: don't download Apple's SDK for this checkout.
+                  postApplePayUnavailable()
+                  Promise.resolve()
+                }
+              )
+              ->Promise.catch(exn => {
+                let exnString = exn->anyTypeToJson->JSON.stringify
+                Console.error("CANNOT MAKE PAYMENT USING APPLE PAY: " ++ exnString)
+                logger.setLogInfo(
+                  ~value=exnString,
+                  ~eventName=APPLE_PAY_FLOW,
+                  ~paymentMethod="APPLE_PAY",
+                  ~logType=ERROR,
+                )
+                postApplePayUnavailable()
+                Promise.resolve()
+              })
+              ->ignore
             } else {
               logger.setLogInfo(
                 ~value="ApplePay is set as 'never' by merchant",
