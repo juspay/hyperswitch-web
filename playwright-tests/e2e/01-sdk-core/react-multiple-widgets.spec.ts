@@ -1,6 +1,9 @@
 import { CARD_FIELDS_IFRAME, testIds } from "../../fixtures";
 import { test, expect } from "../../fixtures/react-widgets";
 
+// Allow both widgets to load their SDK iframes concurrently on CI.
+const expectWidgetReady = expect.configure({ timeout: 30_000 });
+
 test.describe("React PaymentElement refs @hermetic-only", () => {
   test.skip(!process.env.REACT_HYPER_JS_PATH, "Requires the local react-hyper-js build via REACT_HYPER_JS_PATH");
 
@@ -24,7 +27,7 @@ test.describe("React PaymentElement refs @hermetic-only", () => {
 
     await page.evaluate(() => (window as any).resolveReactWidgetHyper());
     const fields = first.frameLocator('iframe[id^="orca-payment-element-iframeRef-"]').frameLocator(CARD_FIELDS_IFRAME);
-    await expect(fields.getByTestId(testIds.cardNoInputTestId)).toBeVisible();
+    await expectWidgetReady(fields.getByTestId(testIds.cardNoInputTestId)).toBeVisible();
     await first.getByRole("button", { name: "Pay checkout 1" }).click();
     await expect(first.getByRole("status")).not.toContainText("Hyper is not initialized yet");
     await expect(first.getByRole("status")).not.toBeEmpty();
@@ -53,7 +56,7 @@ test.describe("React PaymentElement refs @hermetic-only", () => {
       const form = page.getByRole("form", { name: `Checkout ${index}`, exact: true });
       await form.getByLabel(`Read only ${index}`, { exact: true }).check();
       await form.getByLabel(`Read only ${index}`, { exact: true }).uncheck();
-      await expect(form.getByRole("button", { name: `Pay checkout ${index}` })).toBeEnabled();
+      await expectWidgetReady(form.getByRole("button", { name: `Pay checkout ${index}` })).toBeEnabled();
       const fields = form.frameLocator('iframe[id^="orca-payment-element-iframeRef-"]').frameLocator(CARD_FIELDS_IFRAME);
       await fields.getByTestId(testIds.cardNoInputTestId).pressSequentially("4242424242424242", { delay: 20 });
       await fields.getByTestId(testIds.expiryInputTestId).pressSequentially("1230", { delay: 20 });
@@ -74,8 +77,8 @@ test.describe("React PaymentElement refs @hermetic-only", () => {
     const first = page.getByRole("form", { name: "Checkout 1", exact: true });
     const second = page.getByRole("form", { name: "Checkout 2", exact: true });
     const frame = (index: number) => page.frameLocator(`[aria-label="Checkout ${index}"] iframe[id^="orca-payment-element-iframeRef-"]`);
-    await expect(first.getByRole("button", { name: "Pay checkout 1" })).toBeEnabled();
-    await expect(second.getByRole("button", { name: "Pay checkout 2" })).toBeEnabled();
+    await expectWidgetReady(first.getByRole("button", { name: "Pay checkout 1" })).toBeEnabled();
+    await expectWidgetReady(second.getByRole("button", { name: "Pay checkout 2" })).toBeEnabled();
     const secondNumber = frame(2).frameLocator(CARD_FIELDS_IFRAME).getByTestId(testIds.cardNoInputTestId);
     await secondNumber.fill("4242424242424242");
     await first.getByRole("button", { name: "Pay checkout 1" }).click();

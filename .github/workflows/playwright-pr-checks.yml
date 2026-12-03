@@ -56,12 +56,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       # Companion PR #25 supplies the widget-ref API exercised by the React
       # integration specs. Pin its reviewed source so fork PRs need no secrets.
       - name: Checkout React wrapper
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: juspay/react-hyper-js
           ref: 723616051c362c61b3ac1c35c8c4abf76b45e8d9
@@ -69,7 +71,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
           cache: "npm"
@@ -119,7 +121,7 @@ jobs:
       # tests fail (actions/cache only saves after a successful job).
       - name: Restore Playwright browsers
         id: browser-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}-chromium
@@ -131,7 +133,7 @@ jobs:
 
       - name: Save Playwright browsers
         if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
@@ -144,7 +146,7 @@ jobs:
 
       - name: Upload HTML report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-report-hermetic-${{ matrix.shard }}
           path: playwright-tests/playwright-report
@@ -154,7 +156,7 @@ jobs:
       # Traces (trace: retain-on-failure), screenshots and error context.
       - name: Upload traces on failure
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: traces-hermetic-${{ matrix.shard }}
           path: playwright-tests/test-results
