@@ -111,7 +111,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
-          gh pr edit "$PR_NUMBER" --repo ${{ github.repository }} --add-label 'S-conventions-not-followed'
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label 'S-conventions-not-followed'
           echo "::error::PR title does not follow conventional commit standards"
           exit 1
 
@@ -122,4 +122,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
-          gh pr edit "$PR_NUMBER" --repo ${{ github.repository }} --remove-label 'S-conventions-not-followed'
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label 'S-conventions-not-followed'
