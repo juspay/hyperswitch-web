@@ -71,6 +71,7 @@ let getStatusSuccess = () => statusSuccess->Nullable.toOption->Option.getOr(0)
 type applePayButtonProps = {
   buttonstyle: string,
   @as("type") type_: string,
+  @as("aria-disabled") ariaDisabled: bool,
   style: JsxDOM.style,
   ref: React.ref<Nullable.t<Window.element>>,
 }

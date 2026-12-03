@@ -69,19 +69,63 @@ let applePaySdkIntegrity = "sha384-u/9mOkmShCO0v+dqCAZFhiutJuORfzvuyM5i+676iy7mL
 let applePayButtonTag = "apple-pay-button"
 let applePaySdkLoadTimeout = 3000
 let applePayCapabilitiesTimeout = 3000
-let merchantIdentifierTimeout = 1500
+
+let redirectSdkBeforeUnload = (script: Dom.element) => {
+  let noop = () => ()
+  switch Window.window->Window.getBeforeUnloadDescriptor->Nullable.toOption {
+  | Some(descriptor) =>
+    switch (descriptor.configurable, descriptor.get, descriptor.set) {
+    | (Some(true), Some(nativeGet), Some(nativeSet)) =>
+      let isSdkScriptRunning = () =>
+        Window.currentScript->Nullable.toOption->Option.mapOr(false, current => current === script)
+      try {
+        Window.window->Window.defineBeforeUnload({
+          configurable: true,
+          enumerable: ?descriptor.enumerable,
+          get: () => nativeGet->Window.callBeforeUnloadGetter(Window.window),
+          set: handler =>
+            if isSdkScriptRunning() {
+              switch handler->Nullable.toOption {
+              | Some(sdkHandler) if Type.typeof(sdkHandler) === #function =>
+                Window.addEventListener("beforeunload", sdkHandler)
+              | _ => ()
+              }
+            } else {
+              nativeSet->Window.callBeforeUnloadSetter(Window.window, handler)
+            },
+        })
+        () =>
+          try {
+            Window.window->Window.defineBeforeUnload(descriptor)
+          } catch {
+          | _ => ()
+          }
+      } catch {
+      | _ => noop
+      }
+    | _ => noop
+    }
+  | None => noop
+  }
+}
+
+let appendApplePaySdkScript = () => {
+  let script = Window.createElement("script")
+  script->Window.elementSrc(applePaySdkUrl)
+  script->Window.setScriptAsync(true)
+  script->Window.setCrossOrigin("anonymous")
+  script->Window.setIntegrity(applePaySdkIntegrity)
+  let restoreBeforeUnload = redirectSdkBeforeUnload(script)
+  script->Window.addScriptEventListener("load", restoreBeforeUnload)
+  script->Window.addScriptEventListener("error", restoreBeforeUnload)
+  Window.head->Window.appendChildElement(script)
+  script
+}
 
 let getOrCreateApplePaySdkScript = () =>
   switch Window.querySelector(`script[src="${applePaySdkUrl}"]`)->Nullable.toOption {
   | Some(script) => script
-  | None =>
-    let script = Window.createElement("script")
-    script->Window.elementSrc(applePaySdkUrl)
-    script->Window.setScriptAsync(true)
-    script->Window.setCrossOrigin("anonymous")
-    script->Window.setIntegrity(applePaySdkIntegrity)
-    Window.head->Window.appendChildElement(script)
-    script
+  | None => appendApplePaySdkScript()
   }
 
 let supportsApplePayCapabilities = (session: session) =>
@@ -97,39 +141,52 @@ let isNativeApplePayButtonSupported = () =>
 let isMobileThirdPartyBrowser = () =>
   Window.userAgentData->Nullable.toOption->Option.mapOr(false, data => data.mobile)
 
-let keepMerchantBeforeUnload = merchantBeforeUnload => {
-  let sdkBeforeUnload = Window.onBeforeUnload
-  switch (merchantBeforeUnload->Nullable.toOption, sdkBeforeUnload->Nullable.toOption) {
-  | (Some(merchantHandler), Some(sdkHandler)) =>
-    if merchantHandler !== sdkHandler {
-      let combinedBeforeUnload = event => {
-        sdkHandler(event)->ignore
-        merchantHandler(event)
-      }
-      Window.window->Window.setOnBeforeUnload(combinedBeforeUnload)
-    }
-  | _ => ()
+let hasApplePaySession = () => sessionForApplePay->Nullable.toOption->Option.isSome
+
+let getApplePaySessionToken = sessionsJson =>
+  sessionsJson
+  ->getDictFromJson
+  ->getArray("session_token")
+  ->Array.find(token => token->getDictFromJson->getString("wallet_name", "") === "apple_pay")
+
+let getMerchantIdentifierFromSessionToken = token =>
+  token
+  ->getDictFromJson
+  ->getDictFromDict("payment_request_data")
+  ->getString("merchant_identifier", "")
+
+let hasNonEmptyDict = (dict, key) => dict->getDictFromDict(key)->Dict.keysToArray->Array.length > 0
+
+let isApplePaySessionTokenUsable = token => {
+  let tokenDict = token->getDictFromJson
+  if tokenDict->getBool("delayed_session_token", false) {
+    isNativeApplePayButtonSupported()
+  } else {
+    tokenDict->hasNonEmptyDict("session_token_data") &&
+      tokenDict->hasNonEmptyDict("payment_request_data")
   }
 }
 
 let applePaySdkLoadPromiseRef: ref<option<promise<unit>>> = ref(None)
+// Settles only when the SDK script loads or fails, without the load timeout.
+let applePaySdkScriptPromiseRef: ref<option<promise<unit>>> = ref(None)
 
 let loadApplePaySdk = () =>
   switch applePaySdkLoadPromiseRef.contents {
   | Some(loadPromise) => loadPromise
   | None =>
     let loadPromise = Promise.make((resolve, _) =>
-      if sessionForApplePay->Nullable.toOption->Option.isSome || isMobileThirdPartyBrowser() {
+      if hasApplePaySession() || isMobileThirdPartyBrowser() {
         resolve()
       } else {
-        let merchantBeforeUnload = Window.onBeforeUnload
         let script = getOrCreateApplePaySdkScript()
-        script->Window.addScriptEventListener("load", () => {
-          keepMerchantBeforeUnload(merchantBeforeUnload)
-          resolve()
+        let scriptPromise = Promise.make((resolveScript, _) => {
+          script->Window.addScriptEventListener("load", () => resolveScript())
+          script->Window.addScriptEventListener("error", () => resolveScript())
         })
-        script->Window.addScriptEventListener("error", resolve)
-        setTimeout(resolve, applePaySdkLoadTimeout)->ignore
+        applePaySdkScriptPromiseRef := Some(scriptPromise)
+        scriptPromise->Promise.thenResolve(() => resolve())->ignore
+        setTimeout(() => resolve(), applePaySdkLoadTimeout)->ignore
       }
     )
     applePaySdkLoadPromiseRef := Some(loadPromise)
@@ -164,7 +221,9 @@ let getPaymentCredentialStatus = (~merchantIdentifier) => {
       resolve(getStatusFromCanMakePayments(session))
     | Some(session) =>
       [
-        session->callApplePayCapabilities(merchantIdentifier)->thenResolve(response =>
+        session
+        ->callApplePayCapabilities(merchantIdentifier)
+        ->thenResolve(response =>
           response.paymentCredentialStatus->Option.mapOr(
             getStatusFromCanMakePayments(session),
             paymentCredentialStatusFromString,
@@ -187,26 +246,20 @@ let getPaymentCredentialStatus = (~merchantIdentifier) => {
   ->catch(_ => resolve(ApplePayUnsupported))
 }
 
-let getMerchantIdentifierFromSessions = sessionsPromise =>
-  [
-    sessionsPromise->Promise.thenResolve(sessionsJson =>
-      sessionsJson
-      ->getDictFromJson
-      ->getArray("session_token")
-      ->Array.find(token => token->getDictFromJson->getString("wallet_name", "") === "apple_pay")
-      ->Option.mapOr("", token =>
-        token
-        ->getDictFromJson
-        ->getDictFromDict("payment_request_data")
-        ->getString("merchant_identifier", "")
-      )
-    ),
-    Promise.make((resolve, _) => {
-      let _ = setTimeout(() => resolve(""), merchantIdentifierTimeout)
-    }),
-  ]
-  ->Promise.race
-  ->Promise.catch(_ => Promise.resolve(""))
+let onLateApplePayAvailability = (~merchantIdentifier, onAvailable) =>
+  switch applePaySdkScriptPromiseRef.contents {
+  | Some(scriptPromise) if !hasApplePaySession() =>
+    scriptPromise
+    ->Promise.then(_ => getPaymentCredentialStatus(~merchantIdentifier))
+    ->Promise.thenResolve(status =>
+      if status->shouldShowApplePay {
+        onAvailable(status)
+      }
+    )
+    ->Promise.catch(_ => Promise.resolve())
+    ->ignore
+  | _ => ()
+  }
 
 let startApplePaySession = (
   ~paymentRequest,

@@ -645,7 +645,9 @@ let getCustomerSavedPaymentMethods = (
         ->ignore
 
         let applePayAvailabilityPromise = switch applePayToken {
-        | ApplePayTokenOptional(optToken) => {
+        | ApplePayTokenOptional(Some(token))
+          if isApplePayPresent && token->ApplePayHelpers.isApplePaySessionTokenUsable => {
+            let optToken = Some(token)
             let paymentRequest = ApplePayTypes.getPaymentRequestFromSession(
               ~sessionObj=optToken,
               ~componentName,

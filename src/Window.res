@@ -116,11 +116,36 @@ external removeEventListener: (string, 'ev => unit) => unit = "removeEventListen
 @set external setScriptAsync: (Dom.element, bool) => unit = "async"
 @set external setCrossOrigin: (Dom.element, string) => unit = "crossOrigin"
 @set external setIntegrity: (Dom.element, string) => unit = "integrity"
-@send external addScriptEventListener: (Dom.element, string, unit => unit) => unit = "addEventListener"
+@send
+external addScriptEventListener: (Dom.element, string, unit => unit) => unit = "addEventListener"
 
-type beforeUnloadHandler = Dom.event => unknown
-@scope("window") @val external onBeforeUnload: Nullable.t<beforeUnloadHandler> = "onbeforeunload"
-@set external setOnBeforeUnload: (window, beforeUnloadHandler) => unit = "onbeforeunload"
+type beforeUnloadHandler = Dom.event => unit
+type beforeUnloadDescriptor = {
+  configurable?: bool,
+  enumerable?: bool,
+  get?: unit => Nullable.t<beforeUnloadHandler>,
+  set?: Nullable.t<beforeUnloadHandler> => unit,
+}
+@val @scope("Object")
+external getBeforeUnloadDescriptor: (
+  window,
+  @as("onbeforeunload") _,
+) => Nullable.t<beforeUnloadDescriptor> = "getOwnPropertyDescriptor"
+@val @scope("Object")
+external defineBeforeUnload: (window, @as("onbeforeunload") _, beforeUnloadDescriptor) => unit =
+  "defineProperty"
+@send
+external callBeforeUnloadGetter: (
+  unit => Nullable.t<beforeUnloadHandler>,
+  window,
+) => Nullable.t<beforeUnloadHandler> = "call"
+@send
+external callBeforeUnloadSetter: (
+  Nullable.t<beforeUnloadHandler> => unit,
+  window,
+  Nullable.t<beforeUnloadHandler>,
+) => unit = "call"
+@scope("document") @val external currentScript: Nullable.t<Dom.element> = "currentScript"
 
 type customElementRegistry
 @scope("window") @val
@@ -296,5 +321,7 @@ let getRootHostName = () =>
 type mutationObserver
 type mutationObserverOptions = {childList: bool, subtree: bool}
 @new external makeMutationObserver: (unit => unit) => mutationObserver = "MutationObserver"
-@send external observeMutations: (mutationObserver, Dom.element, mutationObserverOptions) => unit = "observe"
+@send
+external observeMutations: (mutationObserver, Dom.element, mutationObserverOptions) => unit =
+  "observe"
 @send external disconnectMutations: mutationObserver => unit = "disconnect"

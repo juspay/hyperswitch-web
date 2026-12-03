@@ -127,8 +127,10 @@ async function sendFromSibling(
     );
 }
 
+const APPLE_PAY_BUTTON = "apple-pay-button";
+
 async function enableApplePay(page: Page, hermetic: Hermetic) {
-  await page.addInitScript(() =>
+  await page.addInitScript(() => {
     Object.defineProperty(window, "ApplePaySession", {
       configurable: true,
       writable: true,
@@ -137,8 +139,20 @@ async function enableApplePay(page: Page, hermetic: Hermetic) {
           return true;
         }
       },
-    }),
-  );
+    });
+    // Stand-in for the <apple-pay-button> element Apple's SDK defines outside Safari.
+    if (!customElements.get("apple-pay-button")) {
+      customElements.define(
+        "apple-pay-button",
+        class extends HTMLElement {
+          connectedCallback() {
+            this.setAttribute("role", "button");
+            if (!this.textContent) this.textContent = "Apple Pay";
+          }
+        },
+      );
+    }
+  });
   hermetic.override("sessionTokens", {
     session_token: [
       {
@@ -151,7 +165,16 @@ async function enableApplePay(page: Page, hermetic: Hermetic) {
           supported_networks: ["visa"],
           total: { label: "Boundary Merchant", amount: "29.99" },
         },
-        session_token_data: {},
+        session_token_data: {
+          epoch_timestamp: 1,
+          expires_at: 1,
+          merchant_session_identifier: "boundary-session",
+          nonce: "boundary-nonce",
+          merchant_identifier: "boundary-merchant",
+          domain_name: "localhost",
+          display_name: "Boundary Merchant",
+          signature: "boundary-signature",
+        },
       },
     ],
   });
@@ -381,6 +404,28 @@ test.describe("Remaining payment message boundaries @hermetic-only", () => {
     await expect(page.getByText("Thanks for your order!")).toBeVisible();
   });
 
+  test("ignores a repeated Apple Pay activation while the first is pending", async ({
+    checkout,
+    page,
+    hermetic,
+    sdk,
+  }) => {
+    await enableApplePay(page, hermetic);
+    await checkout.open({
+      body: paymentBody(),
+      options: { wallets: { walletReturnUrl: CLIENT_BASE_URL } },
+    });
+    const button = sdk.paymentElement.locator(APPLE_PAY_BUTTON);
+    await expect(button).toBeVisible();
+    // Two activations before React re-renders, as with a repeated Enter press.
+    await button.evaluate((el) => {
+      (el as HTMLElement).click();
+      (el as HTMLElement).click();
+    });
+    await hermetic.waitForCall("confirm");
+    expect(hermetic.calls("confirm")).toHaveLength(1);
+  });
+
   test("rejects wallet confirmation controls from a sibling", async ({
     checkout,
     page,
@@ -393,7 +438,7 @@ test.describe("Remaining payment message boundaries @hermetic-only", () => {
       options: { wallets: { walletReturnUrl: CLIENT_BASE_URL } },
     });
     await expect(
-      sdk.paymentElement.locator(".apple-pay-button-with-text"),
+      sdk.paymentElement.locator(APPLE_PAY_BUTTON),
     ).toBeVisible();
     await sendFromSibling(
       page,
@@ -425,7 +470,7 @@ test.describe("Remaining payment message boundaries @hermetic-only", () => {
         waitForReady: true,
       });
       await expect(
-        sdk.paymentElement.locator(".apple-pay-button-with-text"),
+        sdk.paymentElement.locator(APPLE_PAY_BUTTON),
       ).toBeVisible();
       if (!navigateWidget) {
         await page.evaluate((clientSecret) => {
@@ -443,7 +488,7 @@ test.describe("Remaining payment message boundaries @hermetic-only", () => {
             .frameLocator(
               "#orca-payment-element-iframeRef-boundary-second-payment",
             )
-            .locator(".apple-pay-button-with-text"),
+            .locator(APPLE_PAY_BUTTON),
         ).toBeVisible();
       }
       const receiverUrl =
@@ -560,7 +605,7 @@ test.describe("Remaining payment message boundaries @hermetic-only", () => {
     const selector =
       "#orca-payment-element-iframeRef-boundary-remounted-payment";
     await expect(
-      page.frameLocator(selector).locator(".apple-pay-button-with-text"),
+      page.frameLocator(selector).locator(APPLE_PAY_BUTTON),
     ).toBeVisible();
     const previousRoute = await page.evaluate(() =>
       (window as unknown as { walletRoutes: string[] }).walletRoutes.at(-1)!,
@@ -575,7 +620,7 @@ test.describe("Remaining payment message boundaries @hermetic-only", () => {
       widget.mount("#boundary-remounted-payment");
     });
     await expect(
-      page.frameLocator(selector).locator(".apple-pay-button-with-text"),
+      page.frameLocator(selector).locator(APPLE_PAY_BUTTON),
     ).toBeVisible();
     const currentRoute = await page.evaluate(() =>
       (window as unknown as { walletRoutes: string[] }).walletRoutes.at(-1)!,

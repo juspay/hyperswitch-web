@@ -25,6 +25,11 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
   let sync = PaymentHelpers.usePaymentSync(~isOneClickWallet=isWallet, Some(loggerState), Applepay)
   let options = Jotai.useAtomValue(JotaiAtoms.optionAtom)
   let (applePayClicked, setApplePayClicked) = React.useState(_ => false)
+  let isApplePayClickPendingRef = React.useRef(false)
+  React.useEffect(() => {
+    isApplePayClickPendingRef.current = applePayClicked
+    None
+  }, [applePayClicked])
   let isApplePaySDKFlow = sessionObj->Option.isSome
   let areOneClickWalletsRendered = Jotai.useSetAtom(JotaiAtoms.areOneClickWalletsRendered)
   let paymentMethodListValue = Jotai.useAtomValue(PaymentUtils.paymentMethodListValue)
@@ -251,6 +256,7 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
         ~isOneClickWallet=isWallet,
       )
       emitter.emitBillingAddress(~country, ~state, ~postalCode=pinCode)
+      isApplePayClickPendingRef.current = true
       setApplePayClicked(_ => true)
       if isInvokeSDKFlow {
         if isApplePayDelayedSessionFlow {
@@ -296,12 +302,17 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
     }
   }
 
+  let handleApplePayButtonClick = () =>
+    if !isApplePayClickPendingRef.current && !updateSession {
+      onApplePayButtonClicked()
+    }
+
   let applePayButtonRef = React.useRef(Nullable.null)
-  let onApplePayButtonClickedRef = React.useRef(onApplePayButtonClicked)
+  let onApplePayButtonClickedRef = React.useRef(handleApplePayButtonClick)
   React.useEffect(() => {
-    onApplePayButtonClickedRef.current = onApplePayButtonClicked
+    onApplePayButtonClickedRef.current = handleApplePayButtonClick
     None
-  }, [onApplePayButtonClicked])
+  }, [handleApplePayButtonClick])
 
   React.useEffect(() => {
     switch applePayButtonRef.current->Nullable.toOption {
@@ -337,16 +348,9 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
     ~sdkAuthorization,
   )
 
-  let hasApplePaySessionTokenData =
-    sessionObj
-    ->getOptionsDict
-    ->getDictFromDict("session_token_data")
-    ->Dict.keysToArray
-    ->Array.length > 0
   let isApplePaySessionTokenValid =
-    !isApplePaySDKFlow || (
-      isApplePayDelayedSessionFlow ? isNativeApplePayButton : hasApplePaySessionTokenData
-    )
+    !isApplePaySDKFlow ||
+    sessionObj->Option.mapOr(false, ApplePayHelpers.isApplePaySessionTokenUsable)
 
   let isApplePayEligible =
     (isInvokeSDKFlow || paymentExperience === PaymentMethodsRecord.RedirectToURL) &&
@@ -420,12 +424,13 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
               }
               className="apple-pay-native-button"
               ariaLabel="Apple Pay"
-              onClick={_ => onApplePayButtonClicked()}
+              onClick={_ => handleApplePayButtonClick()}
             />
           } else {
             ApplePayTypes.makeApplePayButton({
               buttonstyle: buttonColor,
               type_: buttonType,
+              ariaDisabled: applePayClicked || updateSession,
               style: {
                 opacity: updateSession || applePayClicked ? "0.5" : "1.0",
                 pointerEvents: updateSession || applePayClicked ? "none" : "auto",
