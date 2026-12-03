@@ -651,7 +651,6 @@ let make = (
                 | Some(_) =>
                   reportApplePayUnavailable("apple_pay session token cannot start a session")
                   Promise.resolve()
-                | None if ApplePayHelpers.hasApplePaySession() => checkPaymentCredentialStatus("")
                 | None =>
                   // No apple_pay session token: don't download Apple's SDK for this checkout.
                   postApplePayUnavailable()
