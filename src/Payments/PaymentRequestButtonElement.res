@@ -29,9 +29,10 @@ module WalletsSaveDetailsText = {
     let isGuestCustomer = UtilityHooks.useIsGuestCustomer()
     let paymentMethodListValue = Jotai.useAtomValue(PaymentUtils.paymentMethodListValue)
     let {alwaysSendCustomerAcceptance} = Jotai.useAtomValue(optionAtom)
-    let walletMessageConfig = CustomPaymentMethodsConfig.useCustomPaymentMethodConfigs(
-      ~paymentMethod="wallet",
-    )
+    let {
+      message: walletMessageConfig,
+      paymentMethodType: messagePaymentMethodType,
+    } = CustomPaymentMethodsConfig.useCustomPaymentMethodConfigs(~paymentMethod="wallet")
 
     let shouldRender =
       PaymentUtils.isAppendingCustomerAcceptance(
@@ -40,20 +41,27 @@ module WalletsSaveDetailsText = {
         ~alwaysSend=alwaysSendCustomerAcceptance,
       ) &&
       (isGooglePay || isApplePay || isPaypal || isSamsungPay) &&
-      walletMessageConfig.displayMode !== Hidden
+      walletMessageConfig->PaymentMessageUtils.displayModeOf !== #hidden
 
     <RenderIf condition={shouldRender}>
-      {switch walletMessageConfig.displayMode {
-      | CustomMessage =>
-        let msg = walletMessageConfig.value->Option.getOr("")->String.trim
-        <RenderIf condition={msg->String.length > 0}>
+      {switch walletMessageConfig->PaymentMessageUtils.displayModeOf {
+      | #custom_message =>
+        <RenderIf condition={walletMessageConfig->PaymentMethodMessage.hasContent}>
           <div className="SaveWalletDetailsLabel text-xs mt-2 text-left text-gray-400">
-            <em> {msg->React.string} </em>
+            <em>
+              <PaymentMethodMessage
+                message=walletMessageConfig
+                paymentMethod="wallet"
+                paymentMethodType=messagePaymentMethodType
+                trimText=true
+              />
+            </em>
           </div>
         </RenderIf>
       | _ =>
         <div
-          className="SaveWalletDetailsLabel flex items-center text-xs mt-2 text-left text-gray-400">
+          className="SaveWalletDetailsLabel flex items-center text-xs mt-2 text-left text-gray-400"
+        >
           <Icon name="lock" size=10 className="mr-1" />
           <em> {localeString.saveWalletDetails->React.string} </em>
         </div>
