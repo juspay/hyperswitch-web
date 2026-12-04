@@ -988,24 +988,24 @@ let findVersion = (re, content) => {
 
 let browserDetect = content => {
   let patterns = [
-    ("Instagram", %re("/Instagram\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Instagram"),
-    ("FBAV", %re("/FBAV\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Facebook"),
-    ("Twitter", %re("/iPhone\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Twitter"),
-    ("LinkedIn", %re("/LinkedInApp\/([\d]+\.[\w]?\.?[\w]+)/ig"), "LinkedIn"),
-    ("Edg", %re("/Edg\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Microsoft Edge"),
-    ("Chrome", %re("/Chrome\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Chrome"),
-    ("Safari", %re("/Safari\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Safari"),
-    ("Opera", %re("/Opera\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Opera"),
-    ("Firefox", %re("/Firefox\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Firefox"),
-    ("fxios", %re("/fxios\/([\d]+\.[\w]?\.?[\w]+)/ig"), "Firefox"),
+    ("Instagram", /Instagram[\/\s]+(\d+(?:\.[\w]+)*)/ig, "Instagram"),
+    ("FBAV", /FBAV\/(\d+(?:\.[\w]+)*)/ig, "Facebook"),
+    ("Twitter", /Twitter(?: for iPhone)?\/(\d+(?:\.[\w]+)*)/ig, "Twitter"),
+    ("LinkedIn", /LinkedInApp\/(\d+(?:\.[\w]+)*)/ig, "LinkedIn"),
+    ("Edg", /Edg\/(\d+(?:\.[\w]+)*)/ig, "Microsoft Edge"),
+    ("Chrome", /Chrome\/(\d+(?:\.[\w]+)*)/ig, "Chrome"),
+    ("FxiOS", /FxiOS\/(\d+(?:\.[\w]+)*)/ig, "Firefox"),
+    ("Safari", /Safari\/(\d+(?:\.[\w]+)*)/ig, "Safari"),
+    ("Opera", /Opera\/(\d+(?:\.[\w]+)*)/ig, "Opera"),
+    ("Firefox", /Firefox\/(\d+(?:\.[\w]+)*)/ig, "Firefox"),
   ]
 
   switch patterns
   ->Array.filterMap(((keyword, regex, name)) =>
-    if RegExp.test(keyword->RegExp.fromString, content) {
+    if RegExp.test(keyword->RegExp.fromStringWithFlags(~flags="i"), content) {
       let version = switch findVersion(regex, content)->Array.get(0) {
       | Some(v) => v
-      | None => ""
+      | None => name === "Twitter" ? "0" : ""
       }
       Some(`${name}-${version}`)
     } else {
