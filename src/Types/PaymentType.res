@@ -111,19 +111,18 @@ type style = {
   buttonRadius: int,
 }
 
-type googlePayButtonColor = GPayDefault | GPayBlack | GPayWhite
-type googlePayButtonBorderType = GPayDefaultBorder | GPayNoBorder
 type paypalColor = PaypalGold | PaypalBlue | PaypalSilver | PaypalBlack | PaypalWhite
 type paypalShape = PaypalRect | PaypalPill | PaypalSharp
-type applePayButtonStyle = ApplePayBlack | ApplePayWhite | ApplePayWhiteOutline
 
 type googlePayWalletConfig = {
   display: showType,
-  buttonColor: googlePayButtonColor,
-  buttonType: option<googlePayStyleType>,
+  buttonColor: option<string>,
+  buttonType: option<string>,
   height: option<int>,
   buttonRadius: option<int>,
-  buttonBorderType: googlePayButtonBorderType,
+  buttonBorderType: option<string>,
+  buttonSizeMode: option<string>,
+  buttonLocale: option<string>,
 }
 
 type paypalWalletConfig = {
@@ -137,10 +136,11 @@ type paypalWalletConfig = {
 
 type applePayWalletConfig = {
   display: showType,
-  buttonStyle: option<applePayButtonStyle>,
-  buttonType: applePayStyleType,
+  buttonStyle: option<string>,
+  buttonType: option<string>,
   height: option<int>,
   buttonRadius: option<int>,
+  buttonLocale: option<string>,
 }
 
 type googlePayWalletField =
@@ -1266,9 +1266,31 @@ let getStyle = (dict, str, logger) => {
   ->Option.getOr(defaultStyle)
 }
 
+let getWalletButtonOption = (json, key) => json->getOptionString(key)->getNonEmptyOption
+
+let getApplePayCssKeyword = (json, key) =>
+  switch json->getWalletButtonOption(key) {
+  | Some(value) if %re("/^[a-z-]+$/")->RegExp.test(value) => Some(value)
+  | Some(value) =>
+    Console.warn(
+      `Unknown Value: '${value}' value in options.wallets.applePay.${key}, Expected lowercase letters and hyphens only`,
+    )
+    None
+  | None => None
+  }
+
 let getGooglePayWalletConfig = (json, logger) => {
   unknownKeysWarning(
-    ["display", "buttonColor", "buttonType", "height", "buttonRadius", "buttonBorderType"],
+    [
+      "display",
+      "buttonColor",
+      "buttonType",
+      "height",
+      "buttonRadius",
+      "buttonBorderType",
+      "buttonSizeMode",
+      "buttonLocale",
+    ],
     json,
     "options.wallets.googlePay",
   )
@@ -1276,44 +1298,18 @@ let getGooglePayWalletConfig = (json, logger) => {
     display: getWarningString(json, "display", "auto", ~logger)->getShowType(
       "options.wallets.googlePay.display",
     ),
-    buttonColor: switch json->Dict.get("buttonColor")->Option.flatMap(JSON.Decode.string) {
-    | Some("black") => GPayBlack
-    | Some("white") => GPayWhite
-    | Some("default") | None => GPayDefault
-    | Some(v) =>
-      v->unknownPropValueWarning(
-        ["black", "white", "default"],
-        "options.wallets.googlePay.buttonColor",
-      )
-      GPayDefault
-    },
-    buttonType: json
-    ->Dict.get("buttonType")
-    ->Option.flatMap(JSON.Decode.string)
-    ->Option.map(getGooglePayType)
-    ->Option.map(t =>
-      switch t {
-      | GooglePay(v) => v
-      | _ => Default
-      }
-    ),
+    buttonColor: json
+    ->getWalletButtonOption("buttonColor")
+    ->Option.filter(buttonColor => buttonColor !== "default"),
+    buttonType: json->getWalletButtonOption("buttonType"),
     height: json->Dict.get("height")->Option.flatMap(JSON.Decode.float)->Option.map(Int.fromFloat),
     buttonRadius: json
     ->Dict.get("buttonRadius")
     ->Option.flatMap(JSON.Decode.float)
     ->Option.map(Int.fromFloat),
-    buttonBorderType: switch json
-    ->Dict.get("buttonBorderType")
-    ->Option.flatMap(JSON.Decode.string) {
-    | Some("no_border") => GPayNoBorder
-    | Some("default_border") | None => GPayDefaultBorder
-    | Some(v) =>
-      v->unknownPropValueWarning(
-        ["no_border", "default_border"],
-        "options.wallets.googlePay.buttonBorderType",
-      )
-      GPayDefaultBorder
-    },
+    buttonBorderType: json->getWalletButtonOption("buttonBorderType"),
+    buttonSizeMode: json->getWalletButtonOption("buttonSizeMode"),
+    buttonLocale: json->getWalletButtonOption("buttonLocale"),
   }
 }
 
@@ -1400,7 +1396,7 @@ let getPaypalWalletField = (dict, key, logger) => {
 
 let getApplePayWalletConfig = (json, logger) => {
   unknownKeysWarning(
-    ["display", "buttonStyle", "buttonType", "height", "buttonRadius"],
+    ["display", "buttonStyle", "buttonType", "height", "buttonRadius", "buttonLocale"],
     json,
     "options.wallets.applePay",
   )
@@ -1408,34 +1404,14 @@ let getApplePayWalletConfig = (json, logger) => {
     display: getWarningString(json, "display", "auto", ~logger)->getShowType(
       "options.wallets.applePay.display",
     ),
-    buttonStyle: switch json->Dict.get("buttonStyle")->Option.flatMap(JSON.Decode.string) {
-    | Some("white") => Some(ApplePayWhite)
-    | Some("white-outline") => Some(ApplePayWhiteOutline)
-    | Some("black") => Some(ApplePayBlack)
-    | None => None
-    | Some(v) =>
-      v->unknownPropValueWarning(
-        ["black", "white", "white-outline"],
-        "options.wallets.applePay.buttonStyle",
-      )
-      None
-    },
-    buttonType: json
-    ->Dict.get("buttonType")
-    ->Option.flatMap(JSON.Decode.string)
-    ->Option.map(getApplePayType)
-    ->Option.map(t =>
-      switch t {
-      | ApplePay(v) => v
-      | _ => Plain
-      }
-    )
-    ->Option.getOr(Plain),
+    buttonStyle: json->getApplePayCssKeyword("buttonStyle"),
+    buttonType: json->getApplePayCssKeyword("buttonType"),
     height: json->Dict.get("height")->Option.flatMap(JSON.Decode.float)->Option.map(Int.fromFloat),
     buttonRadius: json
     ->Dict.get("buttonRadius")
     ->Option.flatMap(JSON.Decode.float)
     ->Option.map(Int.fromFloat),
+    buttonLocale: json->getWalletButtonOption("buttonLocale"),
   }
 }
 
