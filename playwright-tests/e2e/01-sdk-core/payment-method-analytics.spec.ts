@@ -61,7 +61,8 @@ test.describe("Payment method analytics @hermetic-only", () => {
     }) => {
       const fixtures = { context, page, api, credentials, hermetic };
       const r = await openAnalyticsCheckout(fixtures, config);
-      await r.waitReady();
+      // Google Pay availability is pending. Allow six seconds for the SDK's three-second fallback.
+      await r.waitReady(config.progressive ? undefined : 6_000);
       await r.waitMethods(1);
       expect(
         config.saved
@@ -361,7 +362,11 @@ test.describe("Analytics preserves readiness gates @hermetic-only", () => {
         }
         if (outcome !== "timeout")
           await r.resolveGoogle(outcome === "available");
-        await r.waitReady();
+        await r.waitReady(
+          outcome === "timeout" && !layout.readyBeforeWallet
+            ? 6_000
+            : undefined,
+        );
         await expect
           .poll(async () => {
             await r.flush();

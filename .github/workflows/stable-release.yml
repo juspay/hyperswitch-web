@@ -87,7 +87,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
 
@@ -235,56 +235,38 @@ jobs:
           npm install --package-lock-only
           echo "🔄 Regenerated package-lock.json"
 
-      - name: Create version bump branch and commit
+      - name: Publish release branch and tag
         id: version_bump
         env:
           GH_TOKEN: ${{ github.token }}
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
         run: |
           BRANCH_NAME="release/bump-version-to-$NEW_VERSION"
+          TAG_NAME="v$NEW_VERSION"
+          BRANCH_REF="refs/heads/$BRANCH_NAME"
+          TAG_REF="refs/tags/$TAG_NAME"
 
           # Read the token from this step's environment without persisting it.
           gh auth setup-git
-          git config --global user.email "action@github.com"
-          git config --global user.name "GitHub Action"
-
-          # Check if branch exists remotely and delete it
-          if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1; then
-            echo "🗑️ Branch $BRANCH_NAME already exists remotely, deleting it"
-            git push origin --delete "$BRANCH_NAME" || true
+          EXISTING_REFS=$(git ls-remote --refs origin "$BRANCH_REF" "$TAG_REF")
+          if [ -n "$EXISTING_REFS" ]; then
+            echo "::error::A release branch or tag already exists for $NEW_VERSION. Inspect the existing release before retrying."
+            echo "$EXISTING_REFS"
+            exit 1
           fi
 
-          # Check if branch exists locally and delete it
-          if git show-ref --verify --quiet "refs/heads/$BRANCH_NAME"; then
-            echo "🗑️ Branch $BRANCH_NAME exists locally, deleting it"
-            git branch -D "$BRANCH_NAME" || true
-          fi
-
-          # Create and switch to new branch
+          git config user.email "action@github.com"
+          git config user.name "GitHub Action"
           git checkout -b "$BRANCH_NAME"
-
-          # Add both package.json and package-lock.json
           git add package.json package-lock.json
           git commit -m "chore: bump version to $NEW_VERSION"
-          git push origin "$BRANCH_NAME"
-
-          echo "branch_name=$BRANCH_NAME" >> $GITHUB_OUTPUT
-          echo "✅ Created branch $BRANCH_NAME and committed version bump (package.json + package-lock.json)"
-
-      - name: Create and push tag
-        id: tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NEW_VERSION: ${{ steps.version.outputs.new_version }}
-        run: |
-          TAG_NAME="v$NEW_VERSION"
-
-          gh auth setup-git
           git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
-          git push origin "$TAG_NAME"
 
-          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
-          echo "✅ Created and pushed tag: $TAG_NAME"
+          # Empty leases require both refs to still be absent when Git publishes them.
+          git push --atomic --force-with-lease="$BRANCH_REF:" --force-with-lease="$TAG_REF:" \
+            origin "$BRANCH_REF" "$TAG_REF"
+          echo "branch_name=$BRANCH_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Create Pull Request
         id: cpr
@@ -294,7 +276,7 @@ jobs:
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
           CURRENT_VERSION: ${{ steps.version.outputs.current_version }}
           BRANCH_NAME: ${{ steps.version_bump.outputs.branch_name }}
-          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          TAG_NAME: ${{ steps.version_bump.outputs.tag_name }}
         with:
           script: |
             const newVersion = process.env.NEW_VERSION;
