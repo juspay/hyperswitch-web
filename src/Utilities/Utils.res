@@ -977,48 +977,17 @@ let rgbaTorgb = bgColor => {
   }
 }
 
-let findVersion = (re, content) => {
-  let result = RegExp.exec(re, content)
-  let version = switch result {
-  | Some(val) => val->RegExp.Result.matches
-  | None => []
+let arrayOfNameAndVersion = {
+  let {browser} = UAParser.make()
+  let name = switch browser.name->Option.getOr("Others") {
+  | "Mobile Chrome" => "Chrome"
+  | "Mobile Firefox" => "Firefox"
+  | "Mobile Safari" => "Safari"
+  | "Edge" => "Microsoft Edge"
+  | name => name
   }
-  version
+  [name, browser.version->Option.getOr("0")]
 }
-
-let browserDetect = content => {
-  let patterns = [
-    ("Instagram", /Instagram[\/\s]+(\d+(?:\.[\w]+)*)/ig, "Instagram"),
-    ("FBAV", /FBAV\/(\d+(?:\.[\w]+)*)/ig, "Facebook"),
-    ("Twitter", /Twitter(?: for iPhone)?\/(\d+(?:\.[\w]+)*)/ig, "Twitter"),
-    ("LinkedIn", /LinkedInApp\/(\d+(?:\.[\w]+)*)/ig, "LinkedIn"),
-    ("Edg", /Edg\/(\d+(?:\.[\w]+)*)/ig, "Microsoft Edge"),
-    ("Chrome", /Chrome\/(\d+(?:\.[\w]+)*)/ig, "Chrome"),
-    ("FxiOS", /FxiOS\/(\d+(?:\.[\w]+)*)/ig, "Firefox"),
-    ("Safari", /Safari\/(\d+(?:\.[\w]+)*)/ig, "Safari"),
-    ("Opera", /Opera\/(\d+(?:\.[\w]+)*)/ig, "Opera"),
-    ("Firefox", /Firefox\/(\d+(?:\.[\w]+)*)/ig, "Firefox"),
-  ]
-
-  switch patterns
-  ->Array.filterMap(((keyword, regex, name)) =>
-    if RegExp.test(keyword->RegExp.fromStringWithFlags(~flags="i"), content) {
-      let version = switch findVersion(regex, content)->Array.get(0) {
-      | Some(v) => v
-      | None => name === "Twitter" ? "0" : ""
-      }
-      Some(`${name}-${version}`)
-    } else {
-      None
-    }
-  )
-  ->Array.get(0) {
-  | Some(result) => result
-  | None => "Others-0"
-  }
-}
-
-let arrayOfNameAndVersion = String.split(Window.Navigator.userAgent->browserDetect, "-")
 
 let delay = timeOut => {
   Promise.make((resolve, _reject) => {

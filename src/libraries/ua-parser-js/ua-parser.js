@@ -428,7 +428,7 @@
         /safari (line)\/([\w\.]+)/i, // Line App for iOS
         /\b(line)\/([\w\.]+)\/iab/i, // Line App for Android
         /(alipay)client\/([\w\.]+)/i, // Alipay
-        /(twitter)(?:and| f.+e\/([\w\.]+))/i, // Twitter
+        /(twitter)(?:and|(?: f.+e)?\/([\w\.]+))?/i, // Twitter
         /(instagram|snapchat)[\/ ]([-\w\.]+)/i, // Instagram/Snapchat
       ],
       [NAME, VERSION, [TYPE, INAPP]],
