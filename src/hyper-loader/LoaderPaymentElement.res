@@ -135,6 +135,7 @@ let buildIframeHtmlString = (~iframeId: string, ~iframeSrc: string, ~additionalS
 // ownership of the other handle's iframe.
 type mountTarget = {
   creationId: int,
+  handle: ref<paymentElement>,
   mutable inheritedPair: bool,
   selector: ref<string>,
   frame: ref<Nullable.t<Dom.element>>,
@@ -174,6 +175,8 @@ let make = (
   ~groupId: option<string>=?,
 ) => {
   try {
+    let paymentMessageCallbacks = ref([])
+    let options = PaymentMessageCallbacks.normalize(options, paymentMessageCallbacks)
     let logger = logger->Option.getOr(LoggerUtils.defaultLoggerConfig)
     let pairingKey = `${ownerId}:${groupId->Option.getOr("")}:${componentType}`
     let creationId = nextHandleId.contents
@@ -209,6 +212,7 @@ let make = (
     let mountedWrapperRef = ref(Nullable.null)
     let ownTarget: mountTarget = {
       creationId,
+      handle: handleRef,
       inheritedPair: false,
       selector: localSelectorRef,
       frame: mountedIframeRef,
@@ -625,11 +629,13 @@ let make = (
     let destroy = () => {
       unmount()
       destroyed := true
+      paymentMessageCallbacks := []
       listeners := []
       eventListenerTracker.destroy()
     }
 
-    let update = newOptions => {
+    let updateOptions = (~publish=true, newOptions) => {
+      let newOptions = PaymentMessageCallbacks.normalize(newOptions, paymentMessageCallbacks)
       switch newOptions->getDictFromJson->Dict.get("subscriptionEvents") {
       | Some(_) =>
         subscriptionEventsRef := newOptions->getDictFromJson->getStrArray("subscriptionEvents")
@@ -649,12 +655,28 @@ let make = (
         }
       })
       currentOptions := merged->JSON.Encode.object
-      postToInstance(
-        [
-          ("paymentElementsUpdate", true->JSON.Encode.bool),
-          ("options", currentOptions.contents),
-        ]->Dict.fromArray,
-      )
+      if publish {
+        postToInstance(
+          [
+            ("paymentElementsUpdate", true->JSON.Encode.bool),
+            ("options", currentOptions.contents),
+          ]->Dict.fromArray,
+        )
+      }
+    }
+
+    let update = newOptions => {
+      if !hasMounted.contents && callbacksActive.contents {
+        resolveCallbackMount()
+        switch callbackTarget.mount.contents {
+        | Some(target) if !target.destroyed.contents =>
+          updateOptions(~publish=false, newOptions)
+          target.handle.contents.update(newOptions)
+        | _ => updateOptions(newOptions)
+        }
+      } else {
+        updateOptions(newOptions)
+      }
     }
 
     let mount = selector => {
@@ -748,6 +770,11 @@ let make = (
         let optionsDict = currentOptions.contents->getDictFromJson
         let handle = (ev: Types.event) => {
           let eventDataObject = ev.data->anyTypeToJson
+          if isTrustedMountMessage(ev) {
+            eventDataObject->getOptionalJsonFromJson("paymentMessageAction")->Option.forEach(action =>
+              PaymentMessageCallbacks.dispatch(paymentMessageCallbacks.contents, action)
+            )
+          }
           if eventDataObject->getDictFromJson->getBool("ready", false) {
             mountedIframeRef.contents->Nullable.toOption->Option.forEach(WidgetRegistry.markReady)
           }

@@ -9,11 +9,12 @@ let make = (
   let showPaymentMethodsScreen = Jotai.useAtomValue(JotaiAtoms.showPaymentMethodsScreen)
   let {business, customMessageForCardTerms} = Jotai.useAtomValue(JotaiAtoms.optionAtom)
   let loggerState = Jotai.useAtomValue(JotaiAtoms.loggerAtom)
-  let customMessageConfig = CustomPaymentMethodsConfig.useCustomPaymentMethodConfigs(
-    ~paymentMethod,
-    ~paymentMethodType,
-  )
+  let {
+    message: customMessageConfig,
+    paymentMethodType: messagePaymentMethodType,
+  } = CustomPaymentMethodsConfig.useCustomPaymentMethodConfigs(~paymentMethod, ~paymentMethodType)
   let {localeString} = Jotai.useAtomValue(JotaiAtoms.configAtom)
+  let useCustomMessage = customMessageConfig->PaymentMessageUtils.displayModeOf == #custom_message
 
   let handleChange = value => {
     LoggerUtils.logInputChangeInfo("saveDetails", loggerState)
@@ -21,10 +22,13 @@ let make = (
   }
 
   let cardLabel = {
-    let customMessage = customMessageConfig.value->Option.getOr("")
+    let customMessage = customMessageConfig->PaymentMethodMessage.textContent
     if showPaymentMethodsScreen {
       localeString.saveCardDetails
-    } else if customMessage->String.length > 0 {
+    } else if (
+      (useCustomMessage || !(customMessageConfig->PaymentMethodMessage.hasActions)) &&
+        customMessage->String.length > 0
+    ) {
       customMessage
     } else if customMessageForCardTerms->String.length > 0 {
       customMessageForCardTerms
@@ -45,5 +49,27 @@ let make = (
   let ariaLabelChecked = "Deselect to avoid saving " ++ ariaSubject
   let ariaLabelUnchecked = "Select to save " ++ ariaSubject
 
-  <Checkbox isChecked onChange=handleChange label ariaLabelChecked ariaLabelUnchecked />
+  let showCustomLabel =
+    paymentMethod == "card" &&
+    !showPaymentMethodsScreen &&
+    useCustomMessage &&
+    customMessageConfig->PaymentMethodMessage.hasActions
+
+  <>
+    <RenderIf condition=showCustomLabel>
+      <Checkbox
+        isChecked
+        onChange=handleChange
+        label
+        labelContent={<PaymentMethodMessage
+          message=customMessageConfig paymentMethod paymentMethodType=messagePaymentMethodType
+        />}
+        ariaLabelChecked
+        ariaLabelUnchecked
+      />
+    </RenderIf>
+    <RenderIf condition={!showCustomLabel}>
+      <Checkbox isChecked onChange=handleChange label ariaLabelChecked ariaLabelUnchecked />
+    </RenderIf>
+  </>
 }
