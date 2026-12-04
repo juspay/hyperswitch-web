@@ -41,50 +41,31 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
   | _ => 48
   }
 
-  let (height, buttonColor, buttonType, buttonRadius) = switch options.wallets.applePay {
-  | ApplePayConfigObj(cfg) =>
-    let styleStr = switch cfg.buttonStyle {
-    | Some(ApplePayBlack) => "black"
-    | Some(ApplePayWhite) => "white"
-    | Some(ApplePayWhiteOutline) => "white-outline"
-    | None =>
-      switch options.wallets.style.theme {
-      | Outline | Light => "white-outline"
-      | Dark => "black"
-      }
-    }
-    let typeStr = switch cfg.buttonType {
-    | Default => "default"
-    | Plain => "plain"
-    | Buy => "buy"
-    | Donate => "donate"
-    | SetUp => "set-up"
-    | Book => "book"
-    | Checkout => "check-out"
-    | Subscribe => "subscribe"
-    | AddMoney => "add-money"
-    | Contribute => "contribute"
-    | Order => "order"
-    | Reload => "reload"
-    | Rent => "rent"
-    | Support => "support"
-    | Tip => "tip"
-    | TopUp => "top-up"
-    }
-    (
+  let themeButtonStyle = switch options.wallets.style.theme {
+  | Outline | Light => "white-outline"
+  | Dark => "black"
+  }
+
+  let (
+    height,
+    buttonColor,
+    buttonType,
+    buttonRadius,
+    buttonLocale,
+  ) = switch options.wallets.applePay {
+  | ApplePayConfigObj(cfg) => (
       cfg.height->Option.getOr(sharedHeight),
-      styleStr,
-      typeStr,
+      cfg.buttonStyle->Option.getOr(themeButtonStyle),
+      cfg.buttonType->Option.getOr("plain"),
       cfg.buttonRadius->Option.getOr(options.wallets.style.buttonRadius),
+      cfg.buttonLocale,
     )
   | ApplePayConfigString(_) => (
       sharedHeight,
-      switch options.wallets.style.theme {
-      | Outline | Light => "white-outline"
-      | Dark => "black"
-      },
+      themeButtonStyle,
       "plain",
       options.wallets.style.buttonRadius,
+      None,
     )
   }
 
@@ -422,6 +403,7 @@ let make = (~sessionObj: option<JSON.t>, ~walletOptions) => {
                 pointerEvents: updateSession ? "none" : "auto",
               }
               className="apple-pay-button-with-text apple-pay-button-black-with-text"
+              lang=?buttonLocale
               onClick={_ => onApplePayButtonClicked()}>
               <span className="text"> {React.string("Pay with")} </span>
               <span className="logo" />

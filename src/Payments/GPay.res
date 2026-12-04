@@ -109,6 +109,8 @@ let make = (
     resolvedButtonType,
     resolvedButtonRadius,
     resolvedButtonBorderType,
+    resolvedButtonSizeMode,
+    resolvedButtonLocale,
   ) = switch options.wallets.googlePay {
   | GooglePayConfigObj(cfg) =>
     let (_, heightType, _, _, _) = options.wallets.style.height
@@ -118,24 +120,17 @@ let make = (
     }
     let (_, sharedButtonType, _, _) = options.wallets.style.type_
     let sharedGPayButtonType = switch sharedButtonType {
-    | GooglePay(v) => v
-    | _ => Default
-    }
-    let colorStr = switch cfg.buttonColor {
-    | GPayBlack => "black"
-    | GPayWhite => "white"
-    | GPayDefault => options.wallets.style.theme == Dark ? "black" : "white"
-    }
-    let borderTypeStr = switch cfg.buttonBorderType {
-    | GPayNoBorder => Some("no_border")
-    | GPayDefaultBorder => None
+    | GooglePay(v) => v->getLabel
+    | _ => "plain"
     }
     (
       cfg.height->Option.getOr(sharedHeight),
-      colorStr,
+      cfg.buttonColor->Option.getOr(options.wallets.style.theme == Dark ? "black" : "white"),
       cfg.buttonType->Option.getOr(sharedGPayButtonType),
       cfg.buttonRadius->Option.getOr(options.wallets.style.buttonRadius),
-      borderTypeStr,
+      cfg.buttonBorderType,
+      cfg.buttonSizeMode->Option.getOr("fill"),
+      cfg.buttonLocale,
     )
   | GooglePayConfigString(_) =>
     let (_, buttonType, _, _) = options.wallets.style.type_
@@ -148,10 +143,12 @@ let make = (
       height,
       options.wallets.style.theme == Dark ? "black" : "white",
       switch buttonType {
-      | GooglePay(v) => v
-      | _ => Default
+      | GooglePay(v) => v->getLabel
+      | _ => "plain"
       },
       options.wallets.style.buttonRadius,
+      None,
+      "fill",
       None,
     )
   }
@@ -249,24 +246,25 @@ let make = (
   let buttonStyle = {
     let base = {
       "onClick": onGooglePaymentButtonClicked,
-      "buttonType": resolvedButtonType->getLabel,
-      "buttonSizeMode": "fill",
+      "buttonType": resolvedButtonType,
+      "buttonSizeMode": resolvedButtonSizeMode,
       "buttonColor": resolvedButtonColor,
       "buttonRadius": resolvedButtonRadius,
     }
-    let obj = switch resolvedButtonBorderType {
-    | Some(borderType) =>
-      base
-      ->Identity.anyTypeToJson
-      ->JSON.Decode.object
-      ->Option.getOr(Dict.make())
-      ->Dict.toArray
-      ->Array.concat([("buttonBorderType", borderType->JSON.Encode.string)])
-      ->Dict.fromArray
-      ->JSON.Encode.object
-    | None => base->Identity.anyTypeToJson
-    }
-    obj
+
+    let optionalEntries =
+      [
+        ("buttonBorderType", resolvedButtonBorderType),
+        ("buttonLocale", resolvedButtonLocale),
+      ]->Array.filterMap(((key, value)) =>
+        value->Option.map(value => (key, value->JSON.Encode.string))
+      )
+    base
+    ->Identity.anyTypeToJson
+    ->getDictFromJson
+    ->Dict.toArray
+    ->Array.concat(optionalEntries)
+    ->getJsonFromArrayOfJson
   }
   let addGooglePayButton = () => {
     let paymentClient = getGooglePaymentsClient()
