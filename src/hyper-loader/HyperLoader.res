@@ -1,5 +1,5 @@
 let loadHyper = (str, option) => {
-  Promise.resolve(Hyper.make(str, option, None))
+  Promise.resolve(Hyper.make(str, option))
 }
 
 let loadStripe = (str, option) => {
