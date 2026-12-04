@@ -262,12 +262,10 @@ let make = (
       )
     base
     ->Identity.anyTypeToJson
-    ->JSON.Decode.object
-    ->Option.getOr(Dict.make())
+    ->getDictFromJson
     ->Dict.toArray
     ->Array.concat(optionalEntries)
-    ->Dict.fromArray
-    ->JSON.Encode.object
+    ->getJsonFromArrayOfJson
   }
   let addGooglePayButton = () => {
     let paymentClient = getGooglePaymentsClient()
