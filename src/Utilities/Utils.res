@@ -1025,8 +1025,6 @@ let delay = timeOut => {
 }
 
 let getHeaders = (
-  ~uri=?,
-  ~token=?,
   ~customPodUri=None,
   ~headers=Dict.make(),
   ~publishableKey=None,
@@ -1041,14 +1039,15 @@ let getHeaders = (
     ("X-Client-Platform", "web"),
   ]
 
-  let authorizationHeaders = switch sdkAuthorization->getNonEmptyOption {
-  | Some(sdkAuth) => [("Authorization", sdkAuth)]
-  | None => [("api-key", publishableKey->Option.map(key => key)->Option.getOr("invalid_key"))]
-  }
-
-  let authHeader = switch (token, uri) {
-  | (Some(tok), Some(_)) => [("Authorization", tok)]
-  | _ => []
+  let authorizationHeaders = switch (
+    sdkAuthorization->getNonEmptyOption,
+    headers->Dict.get("Authorization")->getNonEmptyOption,
+  ) {
+  | (Some(sdkAuth), _) => [("Authorization", sdkAuth)]
+  | (None, Some(_)) => []
+  | (None, None) => [
+      ("api-key", publishableKey->Option.map(key => key)->Option.getOr("invalid_key")),
+    ]
   }
 
   let customPodHeader = switch customPodUri {
@@ -1059,7 +1058,6 @@ let getHeaders = (
   let finalHeaders = [
     ...defaultHeaders,
     ...authorizationHeaders,
-    ...authHeader,
     ...customPodHeader,
     ...Dict.toArray(headers),
   ]
@@ -1116,7 +1114,7 @@ let fetchApi = (
         method,
         ?body,
         ?signal,
-        headers: getHeaders(~headers, ~uri, ~customPodUri, ~publishableKey, ~sdkAuthorization),
+        headers: getHeaders(~headers, ~customPodUri, ~publishableKey, ~sdkAuthorization),
       },
     )
     ->catch(err => {
@@ -1168,7 +1166,6 @@ let fetchApiWithLogging = async (
         ?signal,
         headers: getHeaders(
           ~headers=headers->Option.getOr(Dict.make()),
-          ~uri,
           ~customPodUri,
           ~publishableKey,
           ~sdkAuthorization,
