@@ -74,7 +74,7 @@ let make = (~paymentMethodName: string) => {
   let submitCallback = React.useCallback((ev: Window.event) => {
     let json = ev.data->safeParse
     let confirm = json->getDictFromJson->ConfirmType.itemToObjMapper
-    if confirm.doSubmit {
+    if confirm.doSubmit && paymentMethodName !== "" {
       if areRequiredFieldsValid {
         let countryCode =
           Country.getCountry(paymentMethodName, countryList)
