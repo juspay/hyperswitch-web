@@ -1046,12 +1046,12 @@ let getHeaders = (
   let authorizationHeaders = switch (
     sdkAuthorization->getNonEmptyOption,
     headers->Dict.get("Authorization")->getNonEmptyOption,
+    publishableKey->getNonEmptyOption,
   ) {
-  | (Some(sdkAuth), _) => [("Authorization", sdkAuth)]
-  | (None, Some(_)) => []
-  | (None, None) => [
-      ("api-key", publishableKey->Option.map(key => key)->Option.getOr("invalid_key")),
-    ]
+  | (Some(sdkAuth), _, _) => [("Authorization", sdkAuth)]
+  | (None, None, Some(key)) => [("api-key", key)]
+  | (None, Some(_), _)
+  | (None, None, None) => []
   }
 
   let customPodHeader = switch customPodUri {
@@ -1059,11 +1059,17 @@ let getHeaders = (
   | Some(uriVal) => [("x-feature", uriVal)]
   }
 
+  // Callers that set api-key themselves can pass an empty key; never send api-key without one.
+  let callerHeaders =
+    headers
+    ->Dict.toArray
+    ->Array.filter(((key, value)) => key->String.toLowerCase !== "api-key" || value !== "")
+
   let finalHeaders = [
     ...defaultHeaders,
     ...authorizationHeaders,
     ...customPodHeader,
-    ...Dict.toArray(headers),
+    ...callerHeaders,
   ]
 
   Fetch.Headers.fromObject(Dict.fromArray(finalHeaders)->dictToObj)
