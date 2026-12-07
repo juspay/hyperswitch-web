@@ -1,9 +1,10 @@
 import { test, expect, CLIENT_BASE_URL } from "../../fixtures";
-import type { BrowserContext, Page } from "@playwright/test";
-import type { Hermetic } from "../../fixtures/hermetic";
+import type { Page, Request } from "@playwright/test";
+import { offerGooglePay } from "./google-pay-helpers";
 
-// A payment widget with no method selected (only wallet buttons, or tabs that start
-// collapsed) has nothing to confirm: confirmPayment() must fail without calling confirm.
+// A payment widget with no method selected (only wallet buttons, or tabs that start collapsed)
+// has no form: it must not report one to the merchant, and confirmPayment() must fail without
+// calling confirm.
 
 type Widget = {
   mount(selector: string): void;
@@ -12,49 +13,13 @@ type Widget = {
 };
 declare global {
   interface Window {
-    emptySelection: { widget: Widget; ready: boolean };
+    emptySelection: { widget: Widget; ready: boolean; changes: unknown[] };
   }
 }
 
-async function offerGooglePay(context: BrowserContext, hermetic: Hermetic) {
-  await context.route("https://pay.google.com/gp/p/js/pay.js", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: `window.google = {payments: {api: {PaymentsClient: class {
-      isReadyToPay() { return Promise.resolve({result: true}); }
-      createButton() { const button = document.createElement('button'); button.textContent = 'Test Google Pay'; return button; }
-    }}}};`,
-    }),
-  );
-  hermetic.override("clientList", (route) => {
-    const body = route.body as { payment_methods_enabled: object[] };
-    return {
-      ...route,
-      body: {
-        ...body,
-        payment_methods_enabled: [
-          ...body.payment_methods_enabled,
-          {
-            payment_method: "wallet",
-            payment_method_type: "google_pay",
-            payment_experience: ["invoke_sdk_client"],
-          },
-        ],
-      },
-    };
-  });
-  hermetic.override("sessionTokens", {
-    session_token: [
-      {
-        wallet_name: "google_pay",
-        connector: "stripe",
-        allowed_payment_methods: [],
-        transaction_info: { currency_code: "USD", total_price: "10" },
-        merchant_info: { merchant_name: "Empty selection test" },
-      },
-    ],
-  });
-}
+const isConfirm = (request: Request) =>
+  request.method() === "POST" &&
+  /\/payments\/[^/]+\/confirm$/.test(new URL(request.url()).pathname);
 
 // Mounts one payment widget outside the demo's own form and waits for its ready event.
 async function mountWidget(page: Page, clientSecret: string, options: object) {
@@ -79,9 +44,12 @@ async function mountWidget(page: Page, clientSecret: string, options: object) {
       const widget = hyper
         .elements({ clientSecret })
         .create("payment", { displaySavedPaymentMethods: false, ...options });
-      window.emptySelection = { widget, ready: false };
+      window.emptySelection = { widget, ready: false, changes: [] };
       widget.on("ready", () => {
         window.emptySelection.ready = true;
+      });
+      widget.on("change", (data) => {
+        window.emptySelection.changes.push(data);
       });
       widget.mount("#empty-selection");
     },
@@ -119,25 +87,23 @@ for (const scenario of [
     options: { layout: { type: "tabs", defaultCollapsed: true } },
   },
 ]) {
-  test(`${scenario.name} does not confirm an empty payment method @hermetic-only`, async ({
+  test(`${scenario.name} has no form to report or confirm @hermetic-only`, async ({
     checkout,
     hermetic,
     context,
     page,
   }) => {
     if (scenario.offersGooglePay) await offerGooglePay(context, hermetic);
-    const confirms: string[] = [];
-    page.on("request", (request) => {
-      if (
-        request.method() === "POST" &&
-        /\/payments\/[^/]+\/confirm$/.test(new URL(request.url()).pathname)
-      )
-        confirms.push(request.postData() ?? "");
-    });
 
     const { clientSecret } = await checkout.open({ waitForReady: true });
     await mountWidget(page, clientSecret, scenario.options);
 
+    // A confirm for the empty method used to go out together with the validation error. Wait
+    // well past that: no confirm request may arrive.
+    const confirmSent = page.waitForRequest(isConfirm, { timeout: 3_000 }).then(
+      () => true,
+      () => false,
+    );
     const result = await page.evaluate(() =>
       window.emptySelection.widget.confirmPayment({
         confirmParams: { return_url: location.origin },
@@ -145,8 +111,13 @@ for (const scenario of [
       }),
     );
     expect(result).toHaveProperty("error.message", "Select a payment method");
-    // A confirm for the empty method would be sent alongside the validation error; allow it time to appear.
-    await page.waitForTimeout(1_000);
-    expect(confirms).toEqual([]);
+    expect(await confirmSent).toBe(false);
+
+    // With nothing selected there is no form, so no change event may describe one. (The Google
+    // Pay button reports its own changes, with type "google_pay".)
+    const changes = await page.evaluate(() => window.emptySelection.changes);
+    expect(changes).not.toContainEqual(
+      expect.objectContaining({ value: { type: "" } }),
+    );
   });
 }
