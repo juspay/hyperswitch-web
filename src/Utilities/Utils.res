@@ -1043,7 +1043,6 @@ let getHeaders = (
     ("X-Client-Platform", "web"),
   ]
 
-
   let callerHeaders =
     headers
     ->Dict.toArray
