@@ -559,14 +559,28 @@ let rec intentCall = (
             | _ => intent.payment_method_type
             }
 
+            if isConfirm {
+              let nextActionType = intent.nextAction.type_
+              handleLogging(
+                ~optLogger,
+                ~value=[
+                  ("status", intent.status->JSON.Encode.string),
+                  ("nextActionType", nextActionType->JSON.Encode.string),
+                ]
+                ->Dict.fromArray
+                ->JSON.Encode.object
+                ->JSON.stringify,
+                ~eventName=CONFIRM_NEXT_ACTION,
+                ~paymentMethod,
+              )
+            }
+
             let url = makeUrl(confirmParam.return_url)
             if isLegacyClientSecretFlow {
               url.searchParams.set("payment_intent_client_secret", clientSecret)
             }
-            url.searchParams.set(
-              "payment_id",
-              Utils.getPaymentIdOrExtractFromSdkAuth(~clientSecret, ~sdkAuthorization),
-            )
+            let paymentId = Utils.getPaymentIdOrExtractFromSdkAuth(~clientSecret, ~sdkAuthorization)
+            url.searchParams.set("payment_id", paymentId)
             url.searchParams.set("status", intent.status)
 
             let handleProcessingStatus = (paymentType, sdkHandleOneClickConfirmPayment) => {
@@ -577,7 +591,7 @@ let rec intentCall = (
               | (Paypal, false, _) =>
                 if !isPaymentSession {
                   if isCallbackUsedVal->Option.getOr(false) {
-                    handleOnPaymentCompleteMessage()
+                    handleOnPaymentCompleteMessage(~paymentId)
                   }
 
                   postSubmitResponse(~jsonData=data, ~url=url.href)
@@ -586,7 +600,7 @@ let rec intentCall = (
                   }
                 } else if confirmParam.redirect === Some("always") {
                   if isCallbackUsedVal->Option.getOr(false) {
-                    handleOnPaymentCompleteMessage()
+                    handleOnPaymentCompleteMessage(~paymentId)
                   } else {
                     handleOpenUrl(url.href)
                   }
@@ -603,7 +617,7 @@ let rec intentCall = (
               | _ =>
                 if isCallbackUsedVal->Option.getOr(false) {
                   closePaymentLoaderIfAny()
-                  handleOnPaymentCompleteMessage()
+                  handleOnPaymentCompleteMessage(~paymentId)
                 } else {
                   handleOpenUrl(url.href)
                 }
@@ -646,6 +660,8 @@ let rec intentCall = (
                   ("popupUrl", popupUrl->JSON.Encode.string),
                   ("redirectResponseUrl", redirectResponseUrl->JSON.Encode.string),
                   ("paymentMethodFlowCancel", paymentMethodFlowCancelMetadata),
+                  ("sdkAuthorization", sdkAuthorization->Option.getOr("")->JSON.Encode.string),
+                  ("publishableKey", confirmParam.publishableKey->JSON.Encode.string),
                 ]
                 messageParentWindow([
                   ("fullscreen", true->JSON.Encode.bool),
@@ -817,6 +833,8 @@ let rec intentCall = (
                     ("returnUrl", url.href->JSON.Encode.string),
                     ("paymentMethod", paymentMethod->JSON.Encode.string),
                     ("payment_intent_data", data),
+                    ("sdkAuthorization", sdkAuthorization->Option.getOr("")->JSON.Encode.string),
+                    ("publishableKey", confirmParam.publishableKey->JSON.Encode.string),
                   ]->Dict.fromArray
                 handleLogging(
                   ~optLogger,
@@ -1719,7 +1737,11 @@ let fetchClientList = async (
   )
 
   let onSuccess = data => data
-  let onFailure = _ => JSON.Encode.null
+
+  let onFailure = error =>
+    error->getDictFromJson->getDictIsSome("error")
+      ? error
+      : [("error", error)]->Dict.fromArray->JSON.Encode.object
 
   await fetchApiWithLogging(
     uri,
@@ -2416,7 +2438,10 @@ let fetchSdkConfigs = async (
 
   let onSuccess = data => data
 
-  let onFailure = _ => JSON.Encode.null
+  let onFailure = error =>
+    error->getDictFromJson->getDictIsSome("error")
+      ? error
+      : [("error", error)]->Dict.fromArray->JSON.Encode.object
 
   await fetchApiWithLogging(
     uri,

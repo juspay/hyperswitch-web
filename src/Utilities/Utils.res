@@ -54,8 +54,12 @@ let handleOnFocusPostMessage = (~iframeId, ~elementType, ~targetOrigin="*") => {
   )
 }
 
-let handleOnPaymentCompleteMessage = (~targetOrigin="*") => {
-  messageParentWindow([("paymentComplete", true->JSON.Encode.bool)], ~targetOrigin)
+let handleOnPaymentCompleteMessage = (~paymentId="", ~targetOrigin="*") => {
+  let message = [("paymentComplete", true->JSON.Encode.bool)]
+  if paymentId !== "" {
+    message->Array.push(("paymentId", paymentId->JSON.Encode.string))
+  }
+  messageParentWindow(message, ~targetOrigin)
 }
 
 let handleOnBlurPostMessage = (~iframeId, ~elementType, ~targetOrigin="*") => {
@@ -1025,8 +1029,6 @@ let delay = timeOut => {
 }
 
 let getHeaders = (
-  ~uri=?,
-  ~token=?,
   ~customPodUri=None,
   ~headers=Dict.make(),
   ~publishableKey=None,
@@ -1041,14 +1043,15 @@ let getHeaders = (
     ("X-Client-Platform", "web"),
   ]
 
-  let authorizationHeaders = switch sdkAuthorization->getNonEmptyOption {
-  | Some(sdkAuth) => [("Authorization", sdkAuth)]
-  | None => [("api-key", publishableKey->Option.map(key => key)->Option.getOr("invalid_key"))]
-  }
-
-  let authHeader = switch (token, uri) {
-  | (Some(tok), Some(_)) => [("Authorization", tok)]
-  | _ => []
+  let authorizationHeaders = switch (
+    sdkAuthorization->getNonEmptyOption,
+    headers->Dict.get("Authorization")->getNonEmptyOption,
+  ) {
+  | (Some(sdkAuth), _) => [("Authorization", sdkAuth)]
+  | (None, Some(_)) => []
+  | (None, None) => [
+      ("api-key", publishableKey->Option.map(key => key)->Option.getOr("invalid_key")),
+    ]
   }
 
   let customPodHeader = switch customPodUri {
@@ -1059,7 +1062,6 @@ let getHeaders = (
   let finalHeaders = [
     ...defaultHeaders,
     ...authorizationHeaders,
-    ...authHeader,
     ...customPodHeader,
     ...Dict.toArray(headers),
   ]
@@ -1070,26 +1072,27 @@ let getHeaders = (
 let formatException = exc =>
   switch exc {
   | JsExn(obj) =>
-    let message = JsExn.message(obj)
-    let name = JsExn.name(obj)
-    let stack = JsExn.stack(obj)
-    let fileName = JsExn.fileName(obj)
+    let message = JsExn.message(obj)->Option.getOr("Unknown Error")
+    let name = JsExn.name(obj)->Option.getOr("UnknownError")
+    let stack = JsExn.stack(obj)->Option.getOr("Unknown")
+    let fileName = JsExn.fileName(obj)->Option.getOr("Unknown")
 
-    if (
-      message->Option.isSome ||
-      name->Option.isSome ||
-      stack->Option.isSome ||
-      fileName->Option.isSome
-    ) {
-      [
-        ("message", message->Option.getOr("Unknown Error")->JSON.Encode.string),
-        ("type", name->Option.getOr("Unknown")->JSON.Encode.string),
-        ("stack", stack->Option.getOr("Unknown")->JSON.Encode.string),
-        ("fileName", fileName->Option.getOr("Unknown")->JSON.Encode.string),
-      ]->getJsonFromArrayOfJson
-    } else {
-      exc->Identity.anyTypeToJson
+    let errorArray = switch name {
+    | "ChunkLoadError" => [
+        ("message", message->JSON.Encode.string),
+        ("stack", stack->JSON.Encode.string),
+      ]
+    | "SyntaxError" => [("message", "Response is not valid JSON"->JSON.Encode.string)]
+    | _ => [("message", message->JSON.Encode.string)]
     }
+
+    errorArray->Array.pushMany([
+      ("type", name->JSON.Encode.string),
+      ("fileName", fileName->JSON.Encode.string),
+    ])
+
+    errorArray->getJsonFromArrayOfJson
+
   | _ => exc->Identity.anyTypeToJson
   }
 
@@ -1115,7 +1118,7 @@ let fetchApi = (
         method,
         ?body,
         ?signal,
-        headers: getHeaders(~headers, ~uri, ~customPodUri, ~publishableKey, ~sdkAuthorization),
+        headers: getHeaders(~headers, ~customPodUri, ~publishableKey, ~sdkAuthorization),
       },
     )
     ->catch(err => {
@@ -1167,7 +1170,6 @@ let fetchApiWithLogging = async (
         ?signal,
         headers: getHeaders(
           ~headers=headers->Option.getOr(Dict.make()),
-          ~uri,
           ~customPodUri,
           ~publishableKey,
           ~sdkAuthorization,
@@ -1532,8 +1534,14 @@ let sanitizeEventData = (data: Types.eventData): Types.eventData => {
   ->eventDataFromJson
 }
 
-let getPaymentCompleteEventData = eventName =>
-  [(eventName, true->JSON.Encode.bool)]->getJsonFromArrayOfJson->eventDataFromJson
+let getPaymentCompleteEventData = (eventName, data: Types.eventData) => {
+  let paymentId = data->anyTypeToJson->getDictFromJson->getString("paymentId", "")
+  let eventData = [(eventName, true->JSON.Encode.bool)]
+  if paymentId !== "" {
+    eventData->Array.push(("paymentId", paymentId->JSON.Encode.string))
+  }
+  eventData->getJsonFromArrayOfJson->eventDataFromJson
+}
 
 let eventHandlerFunc = (
   condition: Types.event => bool,
@@ -1672,7 +1680,12 @@ let loadTheme = (dict, onLoad: ThemeImporter.themeDataModule => promise<unit>) =
 
 let oneClickRequestCounter = ref(0)
 
-let makeOneClickHandlerPromise = (sdkHandleIsThere, ~parentOrigin, ~parentWindow=iframeParent) => {
+let makeOneClickHandlerPromise = (
+  sdkHandleIsThere,
+  ~parentOrigin,
+  ~parentWindow=iframeParent,
+  ~walletRoutingId="",
+) => {
   Promise.make((resolve, _) => {
     if !sdkHandleIsThere {
       resolve(JSON.Encode.bool(true))
@@ -1713,6 +1726,7 @@ let makeOneClickHandlerPromise = (sdkHandleIsThere, ~parentOrigin, ~parentWindow
         [
           ("oneClickConfirmTriggered", true->JSON.Encode.bool),
           ("walletClickRequestId", requestId->JSON.Encode.string),
+          ("walletRoutingId", walletRoutingId->JSON.Encode.string),
         ],
         ~targetOrigin=parentOrigin,
       )
@@ -1730,6 +1744,20 @@ let generateRandomString = length => {
   })
   result.contents
 }
+
+let sessionIdRef = ref(None)
+
+let getSessionId = () =>
+  switch sessionIdRef.contents {
+  | Some(id) => id
+  | None =>
+    let uuid = try Window.randomUUID() catch {
+    | _ => generateRandomString(32)
+    }
+    let id = "hyp_" ++ uuid
+    sessionIdRef := Some(id)
+    id
+  }
 
 let getWalletPaymentMethod = (wallets, paymentType: CardThemeType.mode) => {
   switch paymentType {
@@ -2222,5 +2250,21 @@ let getPaymentIdOrExtractFromSdkAuth = (~clientSecret, ~sdkAuthorization) => {
     }
     paymentId->Option.getOr(clientSecret->getPaymentId)
   | None => clientSecret->getPaymentId
+  }
+}
+
+let getMerchantIdOrExtractFromSdkAuth = (~merchantId, ~sdkAuthorization) => {
+  if merchantId !== "" {
+    merchantId
+  } else {
+    switch sdkAuthorization {
+    | Some(sdkAuth) =>
+      try {
+        getSdkAuthorizationData(sdkAuth).publishableKey->Option.getOr("")
+      } catch {
+      | _ => ""
+      }
+    | None => ""
+    }
   }
 }
