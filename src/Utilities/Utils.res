@@ -1043,33 +1043,45 @@ let getHeaders = (
     ("X-Client-Platform", "web"),
   ]
 
-  let authorizationHeaders = switch (
-    sdkAuthorization->getNonEmptyOption,
-    headers->Dict.get("Authorization")->getNonEmptyOption,
-    publishableKey->getNonEmptyOption,
-  ) {
-  | (Some(sdkAuth), _, _) => [("Authorization", sdkAuth)]
-  | (None, None, Some(key)) => [("api-key", key)]
-  | (None, Some(_), _)
-  | (None, None, None) => []
+
+  let callerHeaders =
+    headers
+    ->Dict.toArray
+    ->Array.filterMap(((name, value)) => {
+      let isBlank = value->String.trim === ""
+      switch name->String.toLowerCase {
+      | "authorization" => isBlank ? None : Some(("Authorization", value))
+      | "api-key" => isBlank ? None : Some(("api-key", value))
+      | _ => Some((name, value))
+      }
+    })
+  let hasCallerHeader = name => callerHeaders->Array.some(((key, _)) => key === name)
+
+  let sdkAuthToken = sdkAuthorization->Option.map(String.trim)->getNonEmptyOption
+  let validPublishableKey = publishableKey->Option.map(String.trim)->getNonEmptyOption
+  let callerSentAuth = hasCallerHeader("Authorization") || hasCallerHeader("api-key")
+
+  let authorizationHeaders = switch (sdkAuthToken, validPublishableKey) {
+  | (Some(token), _) => [("Authorization", token)]
+  | (None, Some(key)) => callerSentAuth ? [] : [("api-key", key)]
+  | (None, None) => []
   }
+
+  let sendsAuthorization = sdkAuthToken->Option.isSome || hasCallerHeader("Authorization")
+  let callerHeadersToSend = sendsAuthorization
+    ? callerHeaders->Array.filter(((name, _)) => name !== "api-key")
+    : callerHeaders
 
   let customPodHeader = switch customPodUri {
   | Some("") | None => []
   | Some(uriVal) => [("x-feature", uriVal)]
   }
 
-  // Callers that set api-key themselves can pass an empty key; never send api-key without one.
-  let callerHeaders =
-    headers
-    ->Dict.toArray
-    ->Array.filter(((key, value)) => key->String.toLowerCase !== "api-key" || value !== "")
-
   let finalHeaders = [
     ...defaultHeaders,
     ...authorizationHeaders,
     ...customPodHeader,
-    ...callerHeaders,
+    ...callerHeadersToSend,
   ]
 
   Fetch.Headers.fromObject(Dict.fromArray(finalHeaders)->dictToObj)
