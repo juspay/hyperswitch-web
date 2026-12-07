@@ -1,11 +1,18 @@
 let url = "https://pay.google.com/gp/p/js/pay.js"
 let retryDelayMs = 500
 
-let isReady: unit => bool = %raw(`function () {
-  var google = window.google;
-  return !!(google && google.payments && google.payments.api &&
-    typeof google.payments.api.PaymentsClient === "function");
-}`)
+type api = {@as("PaymentsClient") paymentsClient: Nullable.t<unknown>}
+type payments = {api: Nullable.t<api>}
+type google = {payments: Nullable.t<payments>}
+@val @scope("window") external google: Nullable.t<google> = "google"
+
+let isReady = () =>
+  google
+  ->Nullable.toOption
+  ->Option.flatMap(google => google.payments->Nullable.toOption)
+  ->Option.flatMap(payments => payments.api->Nullable.toOption)
+  ->Option.flatMap(api => api.paymentsClient->Nullable.toOption)
+  ->Option.isSome
 
 let wait = ms => Promise.make((resolve, _) => setTimeout(resolve, ms)->ignore)
 
