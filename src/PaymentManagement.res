@@ -90,6 +90,12 @@ let make = (
     None
   }, (isExpiryValid, CardUtils.isExpiryComplete(cardExpiry)))
 
+  ReadyHooks.useLogElementRendered(
+    ~paymentType,
+    ~isRendered=!isLoading &&
+    (!showAddScreen || paymentManagementListValue.paymentMethodsEnabled->Array.length != 0),
+  )
+
   <>
     <RenderIf
       condition={showAddScreen &&

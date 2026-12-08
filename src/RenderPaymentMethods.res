@@ -32,6 +32,12 @@ let make = (
     expiryRef,
   } = expiryProps
 
+  let isCardField = switch paymentType {
+  | CardNumberElement | CardExpiryElement | CardCVCElement => true
+  | _ => false
+  }
+  ReadyHooks.useLogElementRendered(~paymentType, ~isRendered=isCardField)
+
   let blur = blurState ? "blur(2px)" : ""
   let frameRef = React.useRef(Nullable.null)
   <div

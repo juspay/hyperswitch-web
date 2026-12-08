@@ -22,9 +22,17 @@ module WalletsSaveDetailsText = {
   @react.component
   let make = () => {
     open JotaiAtoms
-    let {isGooglePay, isApplePay, isPaypal, isSamsungPay} = Jotai.useAtomValue(
+    let {isGooglePay, isApplePay, isPaypal, isKlarna, isSamsungPay, isPaze} = Jotai.useAtomValue(
       areOneClickWalletsRendered,
     )
+
+    let paymentType = PaymentTypeContext.usePaymentType()
+    ReadyHooks.useLogElementRendered(
+      ~paymentType,
+      ~isRendered=paymentType->Utils.checkIsWalletElement &&
+        (isGooglePay || isApplePay || isPaypal || isKlarna || isSamsungPay || isPaze),
+    )
+
     let {localeString} = Jotai.useAtomValue(configAtom)
     let isGuestCustomer = UtilityHooks.useIsGuestCustomer()
     let paymentMethodListValue = Jotai.useAtomValue(PaymentUtils.paymentMethodListValue)

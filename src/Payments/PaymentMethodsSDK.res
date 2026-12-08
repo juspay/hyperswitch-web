@@ -30,6 +30,11 @@ let make = () => {
     ~fieldName=fieldNameStr,
   )
 
+  ReadyHooks.useLogElementRendered(
+    ~paymentType=CardThemeType.PaymentMethodsSDK,
+    ~isRendered=isConfigReady,
+  )
+
   React.useEffect(() => {
     if family === PaymentSurfaceFamily.VaultFamily {
       setVaultCredentials(_ => VaultHelpers.getVaultCredentialsFromSessions(sessions))
