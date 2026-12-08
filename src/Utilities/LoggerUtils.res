@@ -1,5 +1,70 @@
 open IndexedDB
 
+@val @scope("document") external documentVisibilityState: string = "visibilityState"
+
+type pageLifecycle = Active | BeforeUnload | PageHide
+
+let pageLifecycle = ref(Active)
+
+let pageLifecycleToString = lifecycle =>
+  switch lifecycle {
+  | Active => "active"
+  | BeforeUnload => "beforeunload"
+  | PageHide => "pagehide"
+  }
+
+let trackPageLifecycle = () =>
+  try {
+    Window.addEventListener("beforeunload", _ => pageLifecycle := BeforeUnload)
+    Window.addEventListener("pagehide", _ => pageLifecycle := PageHide)
+    Window.addEventListener("pageshow", _ => pageLifecycle := Active)
+  } catch {
+  | _ => ()
+  }
+
+trackPageLifecycle()
+
+let getNoResponseErrorKind = (~statusCode, ~data) => {
+  let errorType = data->CommonUtils.getDictFromJson->CommonUtils.getOptionString("type")
+
+  switch errorType {
+  | Some("SyntaxError") => "INVALID_RESPONSE_BODY"
+  | _ if statusCode > 0 => "RESPONSE_HANDLING_ERROR"
+  | Some("TypeError") => "NETWORK_ERROR"
+  | Some("AbortError") => "ABORTED"
+  | Some("TimeoutError") => "TIMEOUT"
+  | _ => "UNKNOWN"
+  }
+}
+
+let getNetworkErrorDiagnostics = () => {
+  let visibilityState = try documentVisibilityState catch {
+  | _ => "unknown"
+  }
+  let isOnline = try NetworkInformation.navigatorOnLine catch {
+  | _ => true
+  }
+  let connectionFields = switch try NetworkInformation.getNetworkState() catch {
+  | _ => NetworkInformation.NOT_AVAILABLE
+  } {
+  | Value(state) => [
+      ("effectiveType", state.effectiveType->JSON.Encode.string),
+      ("rtt", state.rtt->JSON.Encode.float),
+      ("downlink", state.downlink->JSON.Encode.float),
+    ]
+  | NOT_AVAILABLE => []
+  }
+
+  [
+    ("isOnline", isOnline->JSON.Encode.bool),
+    ("visibilityState", visibilityState->JSON.Encode.string),
+    ("pageLifecycle", pageLifecycle.contents->pageLifecycleToString->JSON.Encode.string),
+  ]
+  ->Array.concat(connectionFields)
+  ->Dict.fromArray
+  ->JSON.Encode.object
+}
+
 let logApi = (
   ~eventName,
   ~statusCode=0,
@@ -20,7 +85,13 @@ let logApi = (
       [("response", data)],
     )
   | NoResponse => (
-      [("url", url->JSON.Encode.string), ("statusCode", 504->JSON.Encode.int), ("response", data)],
+      [
+        ("url", url->JSON.Encode.string),
+        ("statusCode", statusCode->JSON.Encode.int),
+        ("errorKind", getNoResponseErrorKind(~statusCode, ~data)->JSON.Encode.string),
+        ("response", data),
+        ("diagnostics", getNetworkErrorDiagnostics()),
+      ],
       [("response", data)],
     )
   | Err => (
