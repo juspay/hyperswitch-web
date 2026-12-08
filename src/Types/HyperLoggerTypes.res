@@ -146,6 +146,8 @@ type errorScreenReason =
   | NoAllowedPaymentMethods
   | VaultScriptFailed
   | PaymentManagementListFailed
+  | NoPaymentManagementMethods
+  | ComponentCrashed
 
 type maskableDetails = Email | CardDetails
 type source = Loader | Elements(CardThemeType.mode) | Headless

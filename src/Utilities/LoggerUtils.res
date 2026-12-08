@@ -74,6 +74,8 @@ let errorScreenReasonToString = (reason: HyperLoggerTypes.errorScreenReason) =>
   | NoAllowedPaymentMethods => "no_allowed_payment_methods"
   | VaultScriptFailed => "vault_script_failed"
   | PaymentManagementListFailed => "payment_management_list_failed"
+  | NoPaymentManagementMethods => "no_payment_management_methods"
+  | ComponentCrashed => "component_crashed"
   }
 
 let getLoadErrorDetails = json =>
@@ -82,6 +84,13 @@ let getLoadErrorDetails = json =>
   | None => JSON.Encode.null
   }
 
+let getErrorScreenValue = (~reason, ~componentType, ~details) =>
+  [
+    ("reason", reason->errorScreenReasonToString->JSON.Encode.string),
+    ("componentType", componentType->JSON.Encode.string),
+    ("details", details),
+  ]->CommonUtils.getJsonStringFromArrayOfJson
+
 let logErrorScreenRendered = (
   ~logger: HyperLoggerTypes.loggerMake,
   ~reason,
@@ -89,14 +98,7 @@ let logErrorScreenRendered = (
   ~details=JSON.Encode.null,
 ) => {
   let eventName: HyperLoggerTypes.eventName = ERROR_SCREEN_RENDERED
-  logger.setLogError(
-    ~value=[
-      ("reason", reason->errorScreenReasonToString->JSON.Encode.string),
-      ("componentType", componentType->JSON.Encode.string),
-      ("details", details),
-    ]->CommonUtils.getJsonStringFromArrayOfJson,
-    ~eventName,
-  )
+  logger.setLogError(~value=getErrorScreenValue(~reason, ~componentType, ~details), ~eventName)
 }
 
 let logInputChangeInfo = (text, logger: HyperLoggerTypes.loggerMake) => {
