@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(InstantBankTransfer.default))
+let make = LazyUtils.lazyWithRetry(() => import(InstantBankTransfer.default))

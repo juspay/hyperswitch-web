@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(SingleLineCardPayment.default))
+let make = LazyUtils.lazyWithRetry(() => import(SingleLineCardPayment.default))

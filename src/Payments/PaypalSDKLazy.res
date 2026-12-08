@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(PaypalSDK.default))
+let make = LazyUtils.lazyWithRetry(() => import(PaypalSDK.default))

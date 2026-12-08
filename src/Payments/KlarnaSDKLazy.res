@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(KlarnaSDK.default))
+let make = LazyUtils.lazyWithRetry(() => import(KlarnaSDK.default))
