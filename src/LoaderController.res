@@ -562,7 +562,17 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
           )
         }
         if dict->getDictIsSome("sessions") {
-          setSessions(_ => Loaded(dict->getJsonObjectFromDict("sessions")))
+          let sessionsJson = dict->getJsonObjectFromDict("sessions")
+          let isSessionsError =
+            sessionsJson == JSON.Encode.null ||
+              sessionsJson->getDictFromJson->getDictIsSome("error")
+          if isSessionsError {
+            logger.setLogError(
+              ~value="LoadError(sessions): " ++ sessionsJson->JSON.stringify,
+              ~eventName=LOADER_CHANGED,
+            )
+          }
+          setSessions(_ => Loaded(sessionsJson))
         }
         if dict->getDictIsSome("sessionUpdate") {
           setUpdateSession(_ => {

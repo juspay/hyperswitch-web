@@ -121,6 +121,26 @@ module ErrorTextAndImage = {
   }
 }
 
+module LoggedErrorTextAndImage = {
+  @react.component
+  let make = (
+    ~divRef,
+    ~level,
+    ~reason: HyperLoggerTypes.errorScreenReason,
+    ~componentType,
+    ~details=JSON.Encode.null,
+  ) => {
+    let logger = Jotai.useAtomValue(JotaiAtoms.loggerAtom)
+
+    React.useEffect0(() => {
+      LoggerUtils.logErrorScreenRendered(~logger, ~reason, ~componentType, ~details)
+      None
+    })
+
+    <ErrorTextAndImage divRef level />
+  }
+}
+
 module ErrorCard = {
   @react.component
   let make = (
@@ -174,7 +194,29 @@ module ErrorCard = {
           firstEvent: false,
           metadata: JSON.Encode.null,
         }
-        beaconApiCall([errorLog])
+        let errorScreenLogs = switch level {
+        | RequestButton => []
+        | _ => [
+            {
+              ...errorLog,
+              eventName: ERROR_SCREEN_RENDERED,
+              value: LoggerUtils.getErrorScreenValue(
+                ~reason=ComponentCrashed,
+                ~componentType=componentName,
+                ~details=[
+                  (
+                    "message",
+                    errorDict
+                    ->Utils.getDictFromDict("error")
+                    ->Utils.getString("message", "")
+                    ->JSON.Encode.string,
+                  ),
+                ]->Utils.getJsonFromArrayOfJson,
+              ),
+            },
+          ]
+        }
+        beaconApiCall([errorLog, ...errorScreenLogs])
       }
       None
     })

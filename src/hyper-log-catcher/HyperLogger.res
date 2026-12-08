@@ -285,6 +285,7 @@ let make = (
       USER_INTERACTED,
       PAYMENT_CONFIRM_TRIGGERED,
       CONFIRM_NEXT_ACTION,
+      ERROR_SCREEN_RENDERED,
     ]
     arrayOfLogs
     ->Array.find(log => {

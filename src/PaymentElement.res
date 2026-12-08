@@ -897,12 +897,23 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
         />
       </RenderIf>
       {if hasNoAllowedPaymentMethods {
-        <ErrorBoundary.ErrorTextAndImage divRef level={Top} />
+        <ErrorBoundary.LoggedErrorTextAndImage
+          divRef
+          level={Top}
+          reason=NoAllowedPaymentMethods
+          componentType={CardThemeType.getPaymentModeToString(paymentType)}
+        />
       } else {
         switch paymentMethodList {
-        | LoadError(_) =>
+        | LoadError(error) =>
           <RenderIf condition={paymentMethodListValue.payment_methods->Array.length === 0}>
-            <ErrorBoundary.ErrorTextAndImage divRef level={Top} />
+            <ErrorBoundary.LoggedErrorTextAndImage
+              divRef
+              level={Top}
+              reason=EmptyPaymentMethodList
+              componentType={CardThemeType.getPaymentModeToString(paymentType)}
+              details={error->LoggerUtils.getLoadErrorDetails}
+            />
           </RenderIf>
         | _ =>
           <RenderIf
@@ -915,7 +926,12 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
               // VGS vault script failed → card was removed and no other method
               // remains. Surface the standard top-level error instead of an
               // indefinite shimmer.
-              <ErrorBoundary.ErrorTextAndImage divRef level={Top} />
+              <ErrorBoundary.LoggedErrorTextAndImage
+                divRef
+                level={Top}
+                reason=VaultScriptFailed
+                componentType={CardThemeType.getPaymentModeToString(paymentType)}
+              />
             }}
           </RenderIf>
         }
