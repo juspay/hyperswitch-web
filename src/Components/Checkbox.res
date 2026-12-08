@@ -24,6 +24,7 @@ let checkboxCssStyle = (themeObj: CardThemeType.themeClass) => {
 
 .container .checkmark {
   display: block;
+  flex-shrink: 0;
   width: 1em;
   height: 1em;
   border: 2px solid ${themeObj.colorTextSecondary};
