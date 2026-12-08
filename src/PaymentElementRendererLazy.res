@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(PaymentElementRenderer.default))
+let make = LazyUtils.lazyWithRetry(() => import(PaymentElementRenderer.default))

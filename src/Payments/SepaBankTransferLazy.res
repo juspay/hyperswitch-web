@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(SepaBankTransfer.default))
+let make = LazyUtils.lazyWithRetry(() => import(SepaBankTransfer.default))

@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(ApplePay.default))
+let make = LazyUtils.lazyWithRetry(() => import(ApplePay.default))

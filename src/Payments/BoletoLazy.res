@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(Boleto.default))
+let make = LazyUtils.lazyWithRetry(() => import(Boleto.default))
