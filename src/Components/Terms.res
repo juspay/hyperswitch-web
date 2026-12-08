@@ -30,25 +30,33 @@ let make = (~styles: JsxDOMStyle.t={}, ~paymentMethod, ~paymentMethodType) => {
   | _ => ("", Never)
   }
 
-  let customMessageConfig = CustomPaymentMethodsConfig.useCustomPaymentMethodConfigs(
-    ~paymentMethod,
-    ~paymentMethodType,
-  )
+  let {
+    message: customMessageConfig,
+    paymentMethodType: messagePaymentMethodType,
+  } = CustomPaymentMethodsConfig.useCustomPaymentMethodConfigs(~paymentMethod, ~paymentMethodType)
 
-  let (termsText, showTerm) = switch customMessageConfig.displayMode {
-  | DefaultSdkMessage => paymentMethodTermsDefaults
-  | CustomMessage => {
-      let customMessage = customMessageConfig.value->Option.getOr("")->String.trim
-      (customMessage, customMessage->String.length > 0 ? Always : Never)
-    }
-  | Hidden => ("", Never)
+  let (termsContent, showTerm) = switch customMessageConfig->PaymentMessageUtils.displayModeOf {
+  | #default_sdk_message =>
+    let (text, showTerm) = paymentMethodTermsDefaults
+    (React.string(text), showTerm)
+  | #custom_message => (
+      <PaymentMethodMessage
+        message=customMessageConfig
+        paymentMethod
+        paymentMethodType=messagePaymentMethodType
+        trimText=true
+      />,
+      customMessageConfig->PaymentMethodMessage.hasContent ? Always : Never,
+    )
+  | #hidden => (React.null, Never)
   }
 
   <RenderIf condition={showTerm == Auto || showTerm == Always}>
     <div
       className="TermsTextLabel opacity-50 text-xs mb-2 text-left"
-      style={...styles, color: themeObj.colorText}>
-      {React.string(termsText)}
+      style={...styles, color: themeObj.colorText}
+    >
+      {termsContent}
     </div>
   </RenderIf>
 }

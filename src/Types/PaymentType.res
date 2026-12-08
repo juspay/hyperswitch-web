@@ -244,12 +244,7 @@ type sdkHandleSavePayment = {
   confirmParams: ConfirmType.confirmParams,
 }
 
-type messageDisplayMode = DefaultSdkMessage | CustomMessage | Hidden
-
-type paymentMethodMessage = {
-  value: option<string>,
-  displayMode: messageDisplayMode,
-}
+type paymentMethodMessage = PaymentMessageTypes.message
 
 type paymentMethodTypeConfig = {
   paymentMethodType: string,
@@ -513,39 +508,52 @@ let defaultOptions = {
 
 let getMessageDisplayMode = (str, key) => {
   switch str {
-  | "default_sdk_message" => DefaultSdkMessage
-  | "custom_message" => CustomMessage
-  | "hidden" => Hidden
+  | "default_sdk_message" => #default_sdk_message
+  | "custom_message" => #custom_message
+  | "hidden" => #hidden
   | str => {
       str->unknownPropValueWarning(["default_sdk_message", "custom_message", "hidden"], key)
-      DefaultSdkMessage
+      #default_sdk_message
     }
   }
 }
 
-let defaultPaymentMethodMessage = {
+let defaultPaymentMethodMessage: paymentMethodMessage = {
   value: None,
-  displayMode: DefaultSdkMessage,
+  displayMode: Some(#default_sdk_message),
+  elementStyles: {action: {}},
 }
 
-let getPaymentMethodMessage = (dict, logger, context) => {
+let getPaymentMethodMessage = (dict, logger, context): paymentMethodMessage => {
   let messageDict = dict->getDictFromDict("message")
   if messageDict->Dict.toArray->Array.length > 0 {
-    unknownKeysWarning(["value", "displayMode"], messageDict, context ++ ".message")
-    let value = messageDict->getOptionString("value")
-    let displayMode = if messageDict->Dict.get("displayMode")->Option.isSome {
+    unknownKeysWarning(
+      ["value", "displayMode", "elementStyles"],
+      messageDict,
+      context ++ ".message",
+    )
+    let decoded =
+      messageDict
+      ->JSON.Encode.object
+      ->PaymentMessageUtils.readMessage
+      ->Option.getOr(defaultPaymentMethodMessage)
+    let value =
+      messageDict
+      ->getOptionString("value")
+      ->Option.map(text => [PaymentMessageTypes.Text(text)])
+      ->Option.orElse(decoded.value)
+    let displayMode = if messageDict->getDictIsSome("displayMode") {
       messageDict
       ->getWarningString("displayMode", "default_sdk_message", ~logger)
       ->getMessageDisplayMode(context ++ ".message.displayMode")
+      ->Some
     } else {
-      switch value {
-      | Some(_) => CustomMessage
-      | None => DefaultSdkMessage
-      }
+      Some(value->Option.isSome ? #custom_message : #default_sdk_message)
     }
     {
       value,
       displayMode,
+      elementStyles: decoded.elementStyles,
     }
   } else {
     defaultPaymentMethodMessage
