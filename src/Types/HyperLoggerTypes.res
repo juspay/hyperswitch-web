@@ -137,6 +137,15 @@ type eventName =
   | USER_INTERACTED
   | PAYMENT_CONFIRM_TRIGGERED
   | CONFIRM_NEXT_ACTION
+  | ERROR_SCREEN_RENDERED
+
+type errorScreenReason =
+  | ClientListFailed
+  | SdkConfigsFailed
+  | EmptyPaymentMethodList
+  | NoAllowedPaymentMethods
+  | VaultScriptFailed
+  | PaymentManagementListFailed
 
 type maskableDetails = Email | CardDetails
 type source = Loader | Elements(CardThemeType.mode) | Headless

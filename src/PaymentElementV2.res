@@ -173,9 +173,15 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
       </div>
     </RenderIf>
     {switch paymentManagementList {
-    | LoadErrorV2(_) =>
+    | LoadErrorV2(error) =>
       <RenderIf condition={paymentManagementListValue.paymentMethodsEnabled->Array.length === 0}>
-        <ErrorBoundary.ErrorTextAndImage divRef level={Top} />
+        <ErrorBoundary.LoggedErrorTextAndImage
+          divRef
+          level={Top}
+          reason=PaymentManagementListFailed
+          componentType={CardThemeType.getPaymentModeToString(paymentType)}
+          details={error->LoggerUtils.getLoadErrorDetails}
+        />
       </RenderIf>
     | _ =>
       <RenderIf condition={paymentOptions->Array.length == 0}>

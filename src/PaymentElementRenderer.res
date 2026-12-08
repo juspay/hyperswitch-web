@@ -63,10 +63,24 @@ let make = (
       // error never coexists with PaymentElement's own shimmer/form. Scoped to
       // this branch so it can never gate the V2 (PaymentElementV2) path, which
       // has its own critical API (paymentManagementList) and error handling.
+      let componentType = CardThemeType.getPaymentModeToString(paymentType)
       switch (paymentMethodList, sdkConfigs) {
-      | (LoadError(_), _)
-      | (_, LoadError(_)) =>
-        <ErrorBoundary.ErrorTextAndImage divRef level={ErrorBoundary.Top} />
+      | (LoadError(error), _) =>
+        <ErrorBoundary.LoggedErrorTextAndImage
+          divRef
+          level={ErrorBoundary.Top}
+          reason=ClientListFailed
+          componentType
+          details={error->LoggerUtils.getLoadErrorDetails}
+        />
+      | (_, LoadError(error)) =>
+        <ErrorBoundary.LoggedErrorTextAndImage
+          divRef
+          level={ErrorBoundary.Top}
+          reason=SdkConfigsFailed
+          componentType
+          details={error->LoggerUtils.getLoadErrorDetails}
+        />
       | _ => <PaymentElement cardProps expiryProps cvcProps paymentType />
       }
     }

@@ -121,6 +121,26 @@ module ErrorTextAndImage = {
   }
 }
 
+module LoggedErrorTextAndImage = {
+  @react.component
+  let make = (
+    ~divRef,
+    ~level,
+    ~reason: HyperLoggerTypes.errorScreenReason,
+    ~componentType,
+    ~details=JSON.Encode.null,
+  ) => {
+    let logger = Jotai.useAtomValue(JotaiAtoms.loggerAtom)
+
+    React.useEffect0(() => {
+      LoggerUtils.logErrorScreenRendered(~logger, ~reason, ~componentType, ~details)
+      None
+    })
+
+    <ErrorTextAndImage divRef level />
+  }
+}
+
 module ErrorCard = {
   @react.component
   let make = (
