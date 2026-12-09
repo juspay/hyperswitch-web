@@ -389,6 +389,7 @@ let rec intentCall = (
       openUrl(url)
     }
   }
+  let receivedStatusCode = ref(0)
   fetchApi(
     uri,
     ~method=fetchMethod,
@@ -398,6 +399,7 @@ let rec intentCall = (
   )
   ->then(res => {
     let statusCode = res->Fetch.Response.status
+    receivedStatusCode := statusCode
     let url = makeUrl(confirmParam.return_url)
     if isLegacyClientSecretFlow {
       url.searchParams.set("payment_intent_client_secret", clientSecret)
@@ -1037,6 +1039,7 @@ let rec intentCall = (
           ~optLogger,
           ~url=uri,
           ~eventName,
+          ~statusCode=receivedStatusCode.contents,
           ~apiLogType=NoResponse,
           ~data=exceptionMessage,
           ~logType=ERROR,

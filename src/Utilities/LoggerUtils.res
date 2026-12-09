@@ -2,40 +2,19 @@ open IndexedDB
 
 @val @scope("document") external documentVisibilityState: string = "visibilityState"
 
-type pageLifecycle = Active | BeforeUnload | PageHide
-
-let pageLifecycle = ref(Active)
-
-let pageLifecycleToString = lifecycle =>
-  switch lifecycle {
-  | Active => "active"
-  | BeforeUnload => "beforeunload"
-  | PageHide => "pagehide"
-  }
+let isPageHidden = ref(false)
 
 let trackPageLifecycle = () =>
   try {
-    Window.addEventListener("beforeunload", _ => pageLifecycle := BeforeUnload)
-    Window.addEventListener("pagehide", _ => pageLifecycle := PageHide)
-    Window.addEventListener("pageshow", _ => pageLifecycle := Active)
+    Window.addEventListener("pagehide", _ => isPageHidden := true)
+    Window.addEventListener("pageshow", _ => isPageHidden := false)
   } catch {
   | _ => ()
   }
 
 trackPageLifecycle()
 
-let getNoResponseErrorKind = (~statusCode, ~data) => {
-  let errorType = data->CommonUtils.getDictFromJson->CommonUtils.getOptionString("type")
-
-  switch errorType {
-  | Some("SyntaxError") => "INVALID_RESPONSE_BODY"
-  | _ if statusCode > 0 => "RESPONSE_HANDLING_ERROR"
-  | Some("TypeError") => "NETWORK_ERROR"
-  | Some("AbortError") => "ABORTED"
-  | Some("TimeoutError") => "TIMEOUT"
-  | _ => "UNKNOWN"
-  }
-}
+let getPageLifecycle = () => isPageHidden.contents ? "pagehide" : "active"
 
 let getNetworkErrorDiagnostics = () => {
   let visibilityState = try documentVisibilityState catch {
@@ -58,7 +37,7 @@ let getNetworkErrorDiagnostics = () => {
   [
     ("isOnline", isOnline->JSON.Encode.bool),
     ("visibilityState", visibilityState->JSON.Encode.string),
-    ("pageLifecycle", pageLifecycle.contents->pageLifecycleToString->JSON.Encode.string),
+    ("pageLifecycle", getPageLifecycle()->JSON.Encode.string),
   ]
   ->Array.concat(connectionFields)
   ->Dict.fromArray
@@ -88,7 +67,6 @@ let logApi = (
       [
         ("url", url->JSON.Encode.string),
         ("statusCode", statusCode->JSON.Encode.int),
-        ("errorKind", getNoResponseErrorKind(~statusCode, ~data)->JSON.Encode.string),
         ("response", data),
         ("diagnostics", getNetworkErrorDiagnostics()),
       ],
