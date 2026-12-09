@@ -285,6 +285,8 @@ let make = (
       USER_INTERACTED,
       PAYMENT_CONFIRM_TRIGGERED,
       CONFIRM_NEXT_ACTION,
+      PAYMENT_METHOD_SESSION_FIELD_RENDERED,
+      PAYMENT_METHOD_SESSION_TOKENIZE,
     ]
     arrayOfLogs
     ->Array.find(log => {
@@ -592,6 +594,21 @@ let make = (
     }
   }
   Window.addEventListener("beforeunload", handleBeforeUnload)
+
+  /* beforeunload does not fire when a merchant removes the frame the SDK runs in (a
+   * checkout inside a cross-origin iframe, closed) or when a mobile browser hides or kills
+   * the tab; pagehide and visibilitychange do. One exit can fire several of these, so only
+   * the first one that finds logs queued sends them. */
+  let flushOnExit = _event =>
+    if mainLogFile->Array.length > 0 {
+      handleBeforeUnload()
+    }
+  Window.addEventListener("pagehide", flushOnExit)
+  Window.addEventListener("visibilitychange", event =>
+    if Window.visibilityState === "hidden" {
+      flushOnExit(event)
+    }
+  )
 
   {
     setLogInfo,
