@@ -92,8 +92,12 @@ let make = (
 
   ReadyHooks.useLogElementRendered(
     ~paymentType,
-    ~isRendered=!isLoading &&
-    (!showAddScreen || paymentManagementListValue.paymentMethodsEnabled->Array.length != 0),
+    ~isRendered=switch paymentManagementList {
+    | LoadedV2(_) =>
+      !isLoading &&
+      (!showAddScreen || paymentManagementListValue.paymentMethodsEnabled->Array.length != 0)
+    | _ => false
+    },
   )
 
   <>
