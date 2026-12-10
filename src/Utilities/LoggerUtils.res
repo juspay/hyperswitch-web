@@ -1,5 +1,39 @@
 open IndexedDB
 
+@val @scope("document") external documentVisibilityState: string = "visibilityState"
+
+let isPageHidden = ref(false)
+let isPageLifecycleTracked = ref(false)
+
+let trackPageLifecycle = () =>
+  if !isPageLifecycleTracked.contents {
+    isPageLifecycleTracked := true
+    Window.addEventListener("pagehide", _ => isPageHidden := true)
+    Window.addEventListener("pageshow", _ => isPageHidden := false)
+  }
+
+let getPageLifecycle = () => isPageHidden.contents ? "pagehide" : "active"
+
+let getNetworkErrorDiagnostics = () => {
+  let connectionFields = switch NetworkInformation.getNetworkState() {
+  | Value(state) => [
+      ("effectiveType", state.effectiveType->JSON.Encode.string),
+      ("rtt", state.rtt->JSON.Encode.float),
+      ("downlink", state.downlink->JSON.Encode.float),
+    ]
+  | NOT_AVAILABLE => []
+  }
+
+  [
+    ("isOnline", NetworkInformation.navigatorOnLine->JSON.Encode.bool),
+    ("visibilityState", documentVisibilityState->JSON.Encode.string),
+    ("pageLifecycle", getPageLifecycle()->JSON.Encode.string),
+  ]
+  ->Array.concat(connectionFields)
+  ->Dict.fromArray
+  ->JSON.Encode.object
+}
+
 let logApi = (
   ~eventName,
   ~statusCode=0,
@@ -20,7 +54,12 @@ let logApi = (
       [("response", data)],
     )
   | NoResponse => (
-      [("url", url->JSON.Encode.string), ("statusCode", 504->JSON.Encode.int), ("response", data)],
+      [
+        ("url", url->JSON.Encode.string),
+        ("statusCode", statusCode->JSON.Encode.int),
+        ("response", data),
+        ("diagnostics", getNetworkErrorDiagnostics()),
+      ],
       [("response", data)],
     )
   | Err => (
