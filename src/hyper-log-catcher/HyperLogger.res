@@ -285,6 +285,8 @@ let make = (
       USER_INTERACTED,
       PAYMENT_CONFIRM_TRIGGERED,
       CONFIRM_NEXT_ACTION,
+      PAYMENT_METHOD_SESSION_FIELD_RENDERED,
+      PAYMENT_METHOD_SESSION_TOKENIZE,
     ]
     arrayOfLogs
     ->Array.find(log => {
@@ -592,6 +594,17 @@ let make = (
     }
   }
   Window.addEventListener("beforeunload", handleBeforeUnload)
+
+  let flushOnExit = _event =>
+    if mainLogFile->Array.length > 0 {
+      handleBeforeUnload()
+    }
+  Window.addEventListener("pagehide", flushOnExit)
+  Window.addEventListener("visibilitychange", event =>
+    if Window.visibilityState === "hidden" {
+      flushOnExit(event)
+    }
+  )
 
   {
     setLogInfo,
