@@ -32,7 +32,7 @@ let make = () => {
 
   ReadyHooks.useLogElementRendered(
     ~paymentType=CardThemeType.PaymentMethodsSDK,
-    ~isRendered=isConfigReady,
+    ~isRendered=isConfigReady && fieldName->Option.isSome,
   )
 
   React.useEffect(() => {
