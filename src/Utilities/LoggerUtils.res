@@ -3,29 +3,19 @@ open IndexedDB
 @val @scope("document") external documentVisibilityState: string = "visibilityState"
 
 let isPageHidden = ref(false)
+let isPageLifecycleTracked = ref(false)
 
 let trackPageLifecycle = () =>
-  try {
+  if !isPageLifecycleTracked.contents {
+    isPageLifecycleTracked := true
     Window.addEventListener("pagehide", _ => isPageHidden := true)
     Window.addEventListener("pageshow", _ => isPageHidden := false)
-  } catch {
-  | _ => ()
   }
-
-trackPageLifecycle()
 
 let getPageLifecycle = () => isPageHidden.contents ? "pagehide" : "active"
 
 let getNetworkErrorDiagnostics = () => {
-  let visibilityState = try documentVisibilityState catch {
-  | _ => "unknown"
-  }
-  let isOnline = try NetworkInformation.navigatorOnLine catch {
-  | _ => true
-  }
-  let connectionFields = switch try NetworkInformation.getNetworkState() catch {
-  | _ => NetworkInformation.NOT_AVAILABLE
-  } {
+  let connectionFields = switch NetworkInformation.getNetworkState() {
   | Value(state) => [
       ("effectiveType", state.effectiveType->JSON.Encode.string),
       ("rtt", state.rtt->JSON.Encode.float),
@@ -35,8 +25,8 @@ let getNetworkErrorDiagnostics = () => {
   }
 
   [
-    ("isOnline", isOnline->JSON.Encode.bool),
-    ("visibilityState", visibilityState->JSON.Encode.string),
+    ("isOnline", NetworkInformation.navigatorOnLine->JSON.Encode.bool),
+    ("visibilityState", documentVisibilityState->JSON.Encode.string),
     ("pageLifecycle", getPageLifecycle()->JSON.Encode.string),
   ]
   ->Array.concat(connectionFields)
