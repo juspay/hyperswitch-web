@@ -22,6 +22,11 @@ let make = (~integrateError, ~logger) => {
   let (showStatus, setShowStatus) = React.useState(_ => false)
   let (statusInfo, setStatusInfo) = React.useState(_ => defaultStatusInfo)
 
+  ReadyHooks.useLogElementRendered(
+    ~paymentType=CardThemeType.PaymentMethodCollectElement,
+    ~isRendered=!integrateError,
+  )
+
   // Form a list of available payment methods
   React.useEffect(() => {
     let availablePM: array<paymentMethod> = []

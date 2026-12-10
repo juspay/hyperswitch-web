@@ -127,6 +127,16 @@ let make = (~sessions, ~walletOptions) => {
   let options = Jotai.useAtomValue(JotaiAtoms.optionAtom)
   let isTestMode = Jotai.useAtomValue(JotaiAtoms.isTestMode)
 
+  let paymentType = PaymentTypeContext.usePaymentType()
+  let {isGooglePay, isApplePay, isPaypal, isKlarna, isSamsungPay, isPaze} = Jotai.useAtomValue(
+    JotaiAtoms.areOneClickWalletsRendered,
+  )
+  ReadyHooks.useLogElementRendered(
+    ~paymentType,
+    ~isRendered=paymentType->Utils.checkIsWalletElement &&
+      (isGooglePay || isApplePay || isPaypal || isKlarna || isSamsungPay || isPaze),
+  )
+
   <div role="region" ariaLabel="Wallet Section" className="flex flex-col gap-2 h-auto w-full">
     {walletOptions
     ->Array.mapWithIndex((item, i) => {

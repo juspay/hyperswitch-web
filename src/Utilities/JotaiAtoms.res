@@ -115,6 +115,7 @@ type areOneClickWalletsRendered = {
   isPaypal: bool,
   isKlarna: bool,
   isSamsungPay: bool,
+  isPaze: bool,
 }
 
 let defaultAreOneClickWalletsRendered = {
@@ -123,6 +124,7 @@ let defaultAreOneClickWalletsRendered = {
   isPaypal: false,
   isKlarna: false,
   isSamsungPay: false,
+  isPaze: false,
 }
 
 let areOneClickWalletsRendered = Jotai.atom(defaultAreOneClickWalletsRendered)
