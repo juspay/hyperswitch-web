@@ -317,23 +317,20 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
         }
       }->Sentry.sentryLogger
 
-      if (
-        Window.querySelectorAll(`script[src="https://pay.google.com/gp/p/js/pay.js"]`)->Array.length === 0
-      ) {
-        let googlePayScriptURL = "https://pay.google.com/gp/p/js/pay.js"
-        let googlePayScript = Window.createElement("script")
-        googlePayScript->Window.elementSrc(googlePayScriptURL)
-        googlePayScript->Window.elementOnerror(_ => {
-          logger.setLogError(
-            ~value="ERROR DURING LOADING GOOGLE PAY SCRIPT",
-            ~eventName=GOOGLE_PAY_SCRIPT,
-            // ~internalMetadata=err->formatException->JSON.stringify,
-            ~paymentMethod="GOOGLE_PAY",
-          )
-        })
-        Window.body->Window.appendChild(googlePayScript)
+      GooglePayScript.load()
+      ->Promise.then(() => {
         logger.setLogInfo(~value="GooglePay Script Loaded", ~eventName=GOOGLE_PAY_SCRIPT)
-      }
+        Promise.resolve()
+      })
+      ->Promise.catch(_ => {
+        logger.setLogError(
+          ~value="ERROR DURING LOADING GOOGLE PAY SCRIPT",
+          ~eventName=GOOGLE_PAY_SCRIPT,
+          ~paymentMethod="GOOGLE_PAY",
+        )
+        Promise.resolve()
+      })
+      ->ignore
 
       if (
         Window.querySelectorAll(`script[src="https://img.mpay.samsung.com/gsmpi/sdk/samsungpay_web_sdk.js"]`)->Array.length === 0

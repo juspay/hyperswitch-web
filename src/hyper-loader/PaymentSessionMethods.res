@@ -36,29 +36,46 @@ let getCustomerSavedPaymentMethods = (
     ~sdkAuthorization={Some(sdkAuthorizationRef.contents)->getNonEmptyOption},
   )
   ->then(customerDetails => {
-    let gPayClientOpt = try {
-      Some(
-        google(
-          {
-            "environment": publishableKey->String.startsWith("pk_prd_") ? "PRODUCTION" : "TEST",
-          }->Identity.anyTypeToJson,
-        ),
-      )
-    } catch {
-    | err =>
-      logger.setLogError(
-        ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
-          ->formatException
-          ->JSON.stringify}`,
-        ~eventName=GOOGLE_PAY_SCRIPT,
-        ~paymentMethod="GOOGLE_PAY",
-      )
-      None
-    }
-
     let customerDetailsDict = customerDetails->JSON.Decode.object->Option.getOr(Dict.make())
     let (customerPaymentMethods, isGuestCustomer) =
       customerDetailsDict->PaymentType.itemToCustomerObjMapperFromClientList
+
+    let needsGooglePay =
+      customerPaymentMethods->Array.some(method =>
+        method.paymentMethodType === Some("google_pay")
+      ) && !(hiddenPaymentMethods->Array.includes("google_pay"))
+
+    // pay.js loads asynchronously, so the client can only be built once it is ready.
+    let gPayClientPromise: promise<option<client>> = if needsGooglePay {
+      GooglePayScript.load()
+      ->then(() =>
+        Some(
+          google(
+            {
+              "environment": publishableKey->String.startsWith("pk_prd_") ? "PRODUCTION" : "TEST",
+            }->Identity.anyTypeToJson,
+          ),
+        )->resolve
+      )
+      ->catch(err => {
+        logger.setLogError(
+          ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
+            ->formatException
+            ->JSON.stringify}`,
+          ~eventName=GOOGLE_PAY_SCRIPT,
+          ~paymentMethod="GOOGLE_PAY",
+        )
+        resolve((None: option<client>))
+      })
+    } else {
+      resolve((None: option<client>))
+    }
+
+    gPayClientPromise->then(gPayClientOpt =>
+      (customerPaymentMethods, isGuestCustomer, gPayClientOpt)->resolve
+    )
+  })
+  ->then(((customerPaymentMethods, isGuestCustomer, gPayClientOpt)) => {
 
     customerPaymentMethods->Array.sort((a, b) => compareLogic(a.lastUsedAt, b.lastUsedAt))
 
