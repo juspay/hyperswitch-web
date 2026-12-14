@@ -1,57 +1,12 @@
 import type { BrowserContext, Route } from "@playwright/test";
-import type { Hermetic } from "../../fixtures/hermetic";
-import { test, expect } from "../../fixtures";
-import { CLIENT_BASE_URL } from "../../fixtures/env";
-
-const payJs = "https://pay.google.com/gp/p/js/pay.js";
-
-const googlePayScript = `window.google = {payments: {api: {PaymentsClient: class {
-  isReadyToPay() { return Promise.resolve({result: true}); }
-  createButton(options) {
-    const button = document.createElement('button');
-    button.textContent = 'Test Google Pay';
-    button.onclick = options.onClick;
-    return button;
-  }
-}}}};`;
-
-function fulfillGooglePay(route: Route) {
-  return route.fulfill({
-    contentType: "application/javascript",
-    body: googlePayScript,
-  });
-}
-
-function enableGooglePaySession(hermetic: Hermetic) {
-  hermetic.override("clientList", (route) => {
-    const body = route.body as { payment_methods_enabled: object[] };
-    return {
-      ...route,
-      body: {
-        ...body,
-        payment_methods_enabled: [
-          ...body.payment_methods_enabled,
-          {
-            payment_method: "wallet",
-            payment_method_type: "google_pay",
-            payment_experience: ["invoke_sdk_client"],
-          },
-        ],
-      },
-    };
-  });
-  hermetic.override("sessionTokens", {
-    session_token: [
-      {
-        wallet_name: "google_pay",
-        connector: "stripe",
-        allowed_payment_methods: [],
-        transaction_info: { currency_code: "USD", total_price: "10" },
-        merchant_info: { merchant_name: "Script loading test" },
-      },
-    ],
-  });
-}
+import {
+  test,
+  expect,
+  CLIENT_BASE_URL,
+  GOOGLE_PAY_SCRIPT_URL,
+  enableGooglePaySession,
+  fulfillGooglePayScript,
+} from "../../fixtures";
 
 const checkoutOptions = {
   options: {
@@ -64,63 +19,88 @@ const checkoutOptions = {
   },
 };
 
-async function holdGooglePayScript(context: BrowserContext) {
+type ScriptFrame = "merchant page" | "payment iframe";
+
+function frameOf(route: Route): ScriptFrame {
+  const frame = route.request().frame();
+  return frame.parentFrame() ? "payment iframe" : "merchant page";
+}
+
+/** Holds the payment iframe's pay.js until release(); the merchant page's copy loads normally. */
+async function holdIframeGooglePayScript(context: BrowserContext) {
   let release = () => {};
   const released = new Promise<void>((resolve) => (release = resolve));
-  let requests = 0;
-  await context.route(payJs, async (route) => {
-    requests += 1;
-    await released;
-    await fulfillGooglePay(route);
+  let markRequested = () => {};
+  const requested = new Promise<void>((resolve) => (markRequested = resolve));
+  await context.route(GOOGLE_PAY_SCRIPT_URL, async (route) => {
+    if (frameOf(route) === "payment iframe") {
+      markRequested();
+      await released;
+    }
+    await fulfillGooglePayScript(route);
   });
-  return { release, requests: () => requests };
+  return { release, requested };
+}
+
+/** Fails the first pay.js request from one frame and serves every other request. */
+async function failFirstRequestFrom(
+  context: BrowserContext,
+  target: ScriptFrame,
+) {
+  const requests: Record<ScriptFrame, number> = {
+    "merchant page": 0,
+    "payment iframe": 0,
+  };
+  await context.route(GOOGLE_PAY_SCRIPT_URL, (route) => {
+    const frame = frameOf(route);
+    requests[frame] += 1;
+    return frame === target && requests[frame] === 1
+      ? route.abort("failed")
+      : fulfillGooglePayScript(route);
+  });
+  return requests;
 }
 
 test.describe("Google Pay script loading @hermetic-only", () => {
-  test("shows the button when pay.js finishes after the session is ready", async ({
+  test("waits for pay.js in the payment iframe before rendering the button", async ({
     checkout,
     sdk,
     hermetic,
     context,
-    page,
   }) => {
-    const script = await holdGooglePayScript(context);
-    enableGooglePaySession(hermetic);
+    const script = await holdIframeGooglePayScript(context);
+    enableGooglePaySession(hermetic, "Script loading test");
 
-    const sessionsLoaded = page.waitForResponse(
-      (response) => response.url().includes("/session_tokens") && response.ok(),
-    );
     await checkout.open(checkoutOptions);
-    await sessionsLoaded;
+    await script.requested;
 
-    const button = sdk.paymentElement.getByRole("button", {
-      name: "Test Google Pay",
-    });
+    // The slot appears once the merchant page reports Google Pay as ready.
+    // Only the iframe's own pay.js is still missing, so the button must not render yet.
+    const slot = sdk.paymentElement.locator("#google-pay-button");
+    const button = slot.getByRole("button", { name: "Test Google Pay" });
+    await expect(slot).toBeAttached();
     await expect(button).toHaveCount(0);
 
     script.release();
     await expect(button).toBeVisible();
-    expect(script.requests()).toBeGreaterThanOrEqual(1);
   });
 
-  test("retries pay.js after a failed load", async ({
-    checkout,
-    sdk,
-    hermetic,
-    context,
-  }) => {
-    let requests = 0;
-    await context.route(payJs, (route) => {
-      requests += 1;
-      return requests === 1 ? route.abort("failed") : fulfillGooglePay(route);
+  for (const target of ["merchant page", "payment iframe"] as const) {
+    test(`retries pay.js after a failed load in the ${target}`, async ({
+      checkout,
+      sdk,
+      hermetic,
+      context,
+    }) => {
+      const requests = await failFirstRequestFrom(context, target);
+      enableGooglePaySession(hermetic, "Script loading test");
+
+      await checkout.open(checkoutOptions);
+
+      await expect(
+        sdk.paymentElement.getByRole("button", { name: "Test Google Pay" }),
+      ).toBeVisible();
+      expect(requests[target]).toBe(2);
     });
-    enableGooglePaySession(hermetic);
-
-    await checkout.open(checkoutOptions);
-
-    await expect(
-      sdk.paymentElement.getByRole("button", { name: "Test Google Pay" }),
-    ).toBeVisible();
-    expect(requests).toBeGreaterThanOrEqual(2);
-  });
+  }
 });

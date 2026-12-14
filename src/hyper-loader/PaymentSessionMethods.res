@@ -39,11 +39,11 @@ let getCustomerSavedPaymentMethods = (
     let customerDetailsDict = customerDetails->JSON.Decode.object->Option.getOr(Dict.make())
     let (customerPaymentMethods, isGuestCustomer) =
       customerDetailsDict->PaymentType.itemToCustomerObjMapperFromClientList
+    let customerPaymentMethods =
+      customerPaymentMethods->PaymentUtils.filterSavedMethodsByHiddenList(~hiddenPaymentMethods)
 
     let needsGooglePay =
-      customerPaymentMethods->Array.some(method =>
-        method.paymentMethodType === Some("google_pay")
-      ) && !(hiddenPaymentMethods->Array.includes("google_pay"))
+      customerPaymentMethods->Array.some(method => method.paymentMethodType === Some("google_pay"))
 
     // pay.js loads asynchronously, so the client can only be built once it is ready.
     let gPayClientPromise: promise<option<client>> = if needsGooglePay {
@@ -76,15 +76,10 @@ let getCustomerSavedPaymentMethods = (
     )
   })
   ->then(((customerPaymentMethods, isGuestCustomer, gPayClientOpt)) => {
-
     customerPaymentMethods->Array.sort((a, b) => compareLogic(a.lastUsedAt, b.lastUsedAt))
 
     let customerPaymentMethodsRef = ref(customerPaymentMethods)
 
-    customerPaymentMethodsRef :=
-      customerPaymentMethodsRef.contents->PaymentUtils.filterSavedMethodsByHiddenList(
-        ~hiddenPaymentMethods,
-      )
     let applePayTokenRef = ref(defaultHeadlessApplePayToken)
     let googlePayTokenRef = ref(JSON.Encode.null)
 
