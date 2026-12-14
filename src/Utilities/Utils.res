@@ -1173,7 +1173,7 @@ let fetchApiWithLogging = async (
     ~status=Request,
   )
 
-  let receivedStatusCode = ref(0)
+  let receivedStatusCode = ref(None)
 
   try {
     let body = switch method {
@@ -1197,7 +1197,7 @@ let fetchApiWithLogging = async (
     )
 
     let statusCode = resp->Fetch.Response.status
-    receivedStatusCode := statusCode
+    receivedStatusCode := Some(statusCode)
 
     if resp->Fetch.Response.ok {
       let data = await Fetch.Response.json(resp)
@@ -1239,7 +1239,7 @@ let fetchApiWithLogging = async (
         ~uri,
         ~eventName=Some(eventName),
         ~status=Exception,
-        ~statusCode=receivedStatusCode.contents,
+        ~statusCode=?receivedStatusCode.contents,
         ~data=exceptionMessage,
         ~isPaymentSession,
       )

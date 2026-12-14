@@ -49,6 +49,11 @@ let logApi = (
   | Response => [("url", url->JSON.Encode.string), ("statusCode", statusCode->JSON.Encode.int)]
   | NoResponse => [
       ("url", url->JSON.Encode.string),
+      ("response", data),
+      ("diagnostics", getNetworkErrorDiagnostics()),
+    ]
+  | ResponseException => [
+      ("url", url->JSON.Encode.string),
       ("statusCode", statusCode->JSON.Encode.int),
       ("response", data),
       ("diagnostics", getNetworkErrorDiagnostics()),
