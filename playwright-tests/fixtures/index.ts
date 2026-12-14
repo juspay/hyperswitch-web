@@ -246,4 +246,5 @@ export type { Checkout, OpenedCheckout } from "./checkout";
 export type { HyperswitchApi } from "./api";
 export type { TestCredentials } from "./credentials";
 export * from "./helpers";
+export * from "./google-pay";
 export { HYPERSWITCH_API_URL, CLIENT_BASE_URL, SDK_URL, TEST_ENV } from "./env";

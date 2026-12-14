@@ -1465,10 +1465,35 @@ let make = (
                       : "TEST",
                   }->anyTypeToJson
                 }
-                let gPayClient = try {
-                  Some(GooglePayType.google(gpayClientRequest))
-                } catch {
-                | err =>
+                let postIsReadyToPay = isReadyToPay => {
+                  let msg = [("isReadyToPay", isReadyToPay->JSON.Encode.bool)]->Dict.fromArray
+                  mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                }
+
+                // pay.js loads asynchronously, so the client can only be built once it is ready.
+                let gPayClientRef = ref((None: option<GooglePayType.client>))
+                GooglePayScript.load()
+                ->then(() => {
+                  let client = GooglePayType.google(gpayClientRequest)
+                  gPayClientRef := Some(client)
+                  client.isReadyToPay(payRequest)
+                  ->then(res => {
+                    let dict = res->getDictFromJson
+                    postIsReadyToPay(getBool(dict, "result", false))
+                    resolve()
+                  })
+                  ->catch(err => {
+                    logger.setLogInfo(
+                      ~value=err->anyTypeToJson->JSON.stringify,
+                      ~eventName=GOOGLE_PAY_FLOW,
+                      ~paymentMethod="GOOGLE_PAY",
+                      ~logType=DEBUG,
+                    )
+                    postIsReadyToPay(false)
+                    resolve()
+                  })
+                })
+                ->catch(err => {
                   logger.setLogError(
                     ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
                       ->formatException
@@ -1476,48 +1501,10 @@ let make = (
                     ~eventName=GOOGLE_PAY_SCRIPT,
                     ~paymentMethod="GOOGLE_PAY",
                   )
-                  let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                  mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                  None
-                }
-
-                switch gPayClient {
-                | Some(client) =>
-                  try {
-                    client.isReadyToPay(payRequest)
-                    ->then(res => {
-                      let dict = res->getDictFromJson
-                      let isReadyToPay = getBool(dict, "result", false)
-                      let msg = [("isReadyToPay", isReadyToPay->JSON.Encode.bool)]->Dict.fromArray
-                      mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                      resolve()
-                    })
-                    ->catch(err => {
-                      logger.setLogInfo(
-                        ~value=err->anyTypeToJson->JSON.stringify,
-                        ~eventName=GOOGLE_PAY_FLOW,
-                        ~paymentMethod="GOOGLE_PAY",
-                        ~logType=DEBUG,
-                      )
-                      let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                      mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                      resolve()
-                    })
-                    ->ignore
-                  } catch {
-                  | exn =>
-                    logger.setLogInfo(
-                      ~value=exn->Identity.anyTypeToJson->JSON.stringify,
-                      ~eventName=GOOGLE_PAY_FLOW,
-                      ~paymentMethod="GOOGLE_PAY",
-                      ~logType=DEBUG,
-                    )
-                    let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                    mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                    Promise.resolve()->catch(_ => resolve())->ignore
-                  }
-                | None => Promise.resolve()->catch(_ => resolve())->ignore
-                }
+                  postIsReadyToPay(false)
+                  resolve()
+                })
+                ->ignore
 
                 let handleGooglePayMessages = (event: Types.event) => {
                   let evJson = event.data->anyTypeToJson
@@ -1538,7 +1525,7 @@ let make = (
                     ->getBoolFromOptionalJson(false)
 
                   if gpayClicked && paymentDataRequest !== JSON.Encode.null {
-                    switch gPayClient {
+                    switch gPayClientRef.contents {
                     | Some(client) => setTimeout(() => {
                         client.loadPaymentData(paymentDataRequest)
                         ->then(

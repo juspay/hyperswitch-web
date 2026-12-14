@@ -4,6 +4,8 @@ import {
   paymentBody,
   type TestFixtures,
   type WorkerFixtures,
+  GOOGLE_PAY_SCRIPT_URL,
+  fulfillGooglePayScript,
 } from "../../fixtures";
 import { CLIENT_BASE_URL, SDK_URL } from "../../fixtures/env";
 import { readFixtureFile } from "../../fixtures/hermetic/engine";
@@ -86,11 +88,8 @@ export async function openAnalyticsCheckout(
       },
     });
   });
-  await context.route("https://pay.google.com/gp/p/js/pay.js", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: googleScript,
-    }),
+  await context.route(GOOGLE_PAY_SCRIPT_URL, (route) =>
+    fulfillGooglePayScript(route, googleScript),
   );
   hermetic.override("clientList", (route) => {
     const body = route.body as Record<string, unknown> & {

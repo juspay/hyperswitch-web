@@ -1,53 +1,26 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Hermetic } from "../../fixtures/hermetic";
-import { test, expect, type Sdk } from "../../fixtures";
+import {
+  test,
+  expect,
+  type Sdk,
+  GOOGLE_PAY_SCRIPT_URL,
+  enableGooglePaySession,
+  fakeGooglePayScript,
+  fulfillGooglePayScript,
+} from "../../fixtures";
 import { CLIENT_BASE_URL } from "../../fixtures/env";
 
 const walletReturnUrl = `${CLIENT_BASE_URL}/return`;
 
 async function enableGooglePay(context: BrowserContext, hermetic: Hermetic) {
-  await context.route("https://pay.google.com/gp/p/js/pay.js", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: `window.google = {payments: {api: {PaymentsClient: class {
-        isReadyToPay() { return Promise.resolve({result: true}); }
-        createButton(options) {
-          const button = document.createElement('button');
-          button.textContent = 'Test Google Pay';
-          button.dataset.buttonOptions = JSON.stringify(options);
-          return button;
-        }
-      }}}};`,
-    }),
+  await context.route(GOOGLE_PAY_SCRIPT_URL, (route) =>
+    fulfillGooglePayScript(
+      route,
+      fakeGooglePayScript({ recordButtonOptions: true }),
+    ),
   );
-  hermetic.override("clientList", (route) => {
-    const body = route.body as { payment_methods_enabled: object[] };
-    return {
-      ...route,
-      body: {
-        ...body,
-        payment_methods_enabled: [
-          ...body.payment_methods_enabled,
-          {
-            payment_method: "wallet",
-            payment_method_type: "google_pay",
-            payment_experience: ["invoke_sdk_client"],
-          },
-        ],
-      },
-    };
-  });
-  hermetic.override("sessionTokens", {
-    session_token: [
-      {
-        wallet_name: "google_pay",
-        connector: "stripe",
-        allowed_payment_methods: [],
-        transaction_info: { currency_code: "USD", total_price: "10" },
-        merchant_info: { merchant_name: "Wallet button test" },
-      },
-    ],
-  });
+  enableGooglePaySession(hermetic, "Wallet button test");
 }
 
 async function googlePayButtonOptions(sdk: Sdk) {

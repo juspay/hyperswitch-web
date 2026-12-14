@@ -28,7 +28,7 @@ let make = (
   let isGPayReady = gPayReadiness->Option.getOr(false)
   let trustPayScriptStatus = Jotai.useAtomValue(JotaiAtoms.trustPayScriptStatus)
   let setIsShowOrPayUsing = Jotai.useSetAtom(isShowOrPayUsing)
-  let status = CommonHooks.useScript("https://pay.google.com/gp/p/js/pay.js")
+  let scriptStatus = GooglePayScript.useStatus()
   let isGooglePayDelayedSessionFlow = ThirdPartyFlowHelpers.useIsGooglePayDelayedSessionFlow()
   let isGooglePaySDKFlow = React.useMemo(() => {
     sessionObj->Option.isSome
@@ -268,16 +268,27 @@ let make = (
     ->getJsonFromArrayOfJson
   }
   let addGooglePayButton = () => {
-    let paymentClient = getGooglePaymentsClient()
+    try {
+      let paymentClient = getGooglePaymentsClient()
 
-    let button = paymentClient.createButton(buttonStyle)
-    let gpayWrapper = getElementById(Utils.document, "google-pay-button")
-    gpayWrapper.innerHTML = ""
-    gpayWrapper.appendChild(button)
+      let button = paymentClient.createButton(buttonStyle)
+      let gpayWrapper = getElementById(Utils.document, "google-pay-button")
+      gpayWrapper.innerHTML = ""
+      gpayWrapper.appendChild(button)
+    } catch {
+    | err =>
+      loggerState.setLogError(
+        ~value=`ERROR DURING RENDERING GOOGLE PAY BUTTON - ${err
+          ->formatException
+          ->JSON.stringify}`,
+        ~eventName=GOOGLE_PAY_SCRIPT,
+        ~paymentMethod="GOOGLE_PAY",
+      )
+    }
   }
   React.useEffect(() => {
     if (
-      status == "ready" &&
+      scriptStatus == GooglePayScript.Ready &&
       (isGPayReady ||
       isGooglePayDelayedSessionFlow && trustPayScriptStatus === Loaded ||
       paymentExperience == PaymentMethodsRecord.RedirectToURL) &&
@@ -288,7 +299,7 @@ let make = (
     }
     None
   }, (
-    status,
+    scriptStatus,
     paymentMethodListValue,
     sessionObj,
     thirdPartySessionObj,
@@ -344,7 +355,7 @@ let make = (
     !isGooglePayDelayedSessionFlow &&
     paymentExperience != PaymentMethodsRecord.RedirectToURL &&
     gPayReadiness->Option.isNone
-  let isButtonPending = isRenderGooglePayButton && status == "loading"
+  let isButtonPending = isRenderGooglePayButton && scriptStatus == GooglePayScript.Loading
   ReadyHooks.usePendingWhile(
     ~timeoutMs=ReadyHooks.walletDecisionTimeoutMs,
     isWallet && (isAvailabilityPending || isButtonPending),

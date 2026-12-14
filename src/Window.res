@@ -58,6 +58,10 @@ let querySelectorAll = selector => querySelectorAllNodes(selector)->nodeListToAr
 @val @scope("document") external head: Dom.element = "head"
 @send external appendChildElement: (Dom.element, Dom.element) => unit = "appendChild"
 @send external setAttribute: (Dom.element, string, string) => unit = "setAttribute"
+type eventListenerOptions = {once: bool}
+@send
+external addElementEventListener: (Dom.element, string, 'ev => unit, eventListenerOptions) => unit =
+  "addEventListener"
 @send external showPopover: Dom.element => unit = "showPopover"
 @val @scope(("HTMLElement", "prototype"))
 external showPopoverFn: Nullable.t<unit => unit> = "showPopover"
