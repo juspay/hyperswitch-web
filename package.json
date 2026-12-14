@@ -117,18 +117,52 @@
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e",
   "overrides": {
     "@sentry/bundler-plugins": {
-      "glob": "^14.0.2"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
     },
     "eslint": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.8",
+      "cross-spawn": "^7.1.1"
     },
     "@eslint/config-array": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.8"
+    },
+    "cross-env": {
+      "cross-spawn": "^7.1.1"
+    },
+    "webpack-cli": {
+      "cross-spawn": "^7.1.1"
+    },
+    "webpack-dev-server": {
+      "http-proxy-middleware": "^4.2.2",
+      "ws": "^8.23.0"
+    },
+    "webpack-bundle-analyzer": {
+      "ws": "^7.5.14"
+    },
+    "terser-webpack-plugin": {
+      "terser": "^5.51.3"
+    },
+    "minimizer-webpack-plugin": {
+      "terser": "^5.51.3"
+    },
+    "html-minifier-terser": {
+      "terser": "^5.51.3"
     }
   },
   "resolutions": {
-    "**/@sentry/bundler-plugins/glob": "^14.0.2",
-    "**/eslint/minimatch": "^11.0.1",
-    "**/@eslint/config-array/minimatch": "^11.0.1"
+    "**/@sentry/bundler-plugins/glob": "^14.0.6",
+    "**/@sentry/bundler-plugins/**/minimatch": "^11.0.8",
+    "**/eslint/**/minimatch": "^11.0.8",
+    "**/@eslint/config-array/**/minimatch": "^11.0.8",
+    "**/eslint/**/cross-spawn": "^7.1.1",
+    "**/cross-env/**/cross-spawn": "^7.1.1",
+    "**/webpack-cli/**/cross-spawn": "^7.1.1",
+    "**/webpack-dev-server/**/http-proxy-middleware": "^4.2.2",
+    "**/webpack-dev-server/**/ws": "^8.23.0",
+    "**/webpack-bundle-analyzer/**/ws": "^7.5.14",
+    "**/terser-webpack-plugin/**/terser": "^5.51.3",
+    "**/minimizer-webpack-plugin/**/terser": "^5.51.3",
+    "**/html-minifier-terser/**/terser": "^5.51.3"
   }
 }

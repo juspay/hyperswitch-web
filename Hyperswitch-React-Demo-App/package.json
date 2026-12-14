@@ -63,5 +63,26 @@
     "webpack-bundle-analyzer": "^4.10.2",
     "webpack-cli": "^5.1.4",
     "webpack-dev-server": "^6.1.0"
+  },
+  "overrides": {
+    "patch-package": {
+      "cross-spawn": "^7.1.1"
+    },
+    "webpack-cli": {
+      "cross-spawn": "^7.1.1"
+    },
+    "webpack-dev-server": {
+      "http-proxy-middleware": "^4.2.2",
+      "ws": "^8.23.0"
+    },
+    "webpack-bundle-analyzer": {
+      "ws": "^7.5.14"
+    },
+    "terser-webpack-plugin": {
+      "terser": "^5.51.3"
+    },
+    "minimizer-webpack-plugin": {
+      "terser": "^5.51.3"
+    }
   }
 }
