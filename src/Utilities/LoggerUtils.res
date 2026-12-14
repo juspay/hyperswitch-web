@@ -1,7 +1,5 @@
 open IndexedDB
 
-@val @scope("document") external documentVisibilityState: string = "visibilityState"
-
 let isPageHidden = ref(false)
 let isPageLifecycleTracked = ref(false)
 
@@ -26,7 +24,7 @@ let getNetworkErrorDiagnostics = () => {
 
   [
     ("isOnline", NetworkInformation.navigatorOnLine->JSON.Encode.bool),
-    ("visibilityState", documentVisibilityState->JSON.Encode.string),
+    ("visibilityState", Window.visibilityState->JSON.Encode.string),
     ("pageLifecycle", getPageLifecycle()->JSON.Encode.string),
   ]
   ->Array.concat(connectionFields)
