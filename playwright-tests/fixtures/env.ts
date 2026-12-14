@@ -69,7 +69,7 @@ export const CLIENT_BASE_URL =
  * outcome from that URL (see expectReturnedWith in helpers.ts). Keep in sync
  * with Hyperswitch-React-Demo-App/src/utils.js (getReturnUrl) and setup/merchant-setup.js.
  */
-export const PUBLIC_RETURN_URL = "http://example.com";
+export const PUBLIC_RETURN_URL = "https://example.com";
 const LOCAL_HOSTNAMES = ["localhost", "127.0.0.1"];
 /** True when payments return to the demo shop itself rather than PUBLIC_RETURN_URL. */
 export const RETURNS_TO_DEMO_SHOP = !LOCAL_HOSTNAMES.includes(

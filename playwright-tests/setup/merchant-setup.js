@@ -724,7 +724,7 @@ function profileReturnUrl() {
     process.env.CLIENT_BASE_URL ||
     `http://localhost:${process.env.DEMO_PORT || 9160}`;
   return ["localhost", "127.0.0.1"].includes(new URL(clientBaseUrl).hostname)
-    ? "http://example.com"
+    ? "https://example.com"
     : `${clientBaseUrl}/completion`;
 }
 

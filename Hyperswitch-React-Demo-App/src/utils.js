@@ -100,7 +100,7 @@ export const handlePaymentStatus = (status, setMessage, setIsSuccess) => {
 // on localhost send the shopper back to a public page instead. The router adds
 // ?status=…&payment_id=…&payment_intent_client_secret=… to it either way.
 // Used for both confirmPayment and wallet buttons (walletReturnUrl).
-const PUBLIC_RETURN_URL = "http://example.com";
+const PUBLIC_RETURN_URL = "https://example.com";
 export const getReturnUrl = () =>
   ["localhost", "127.0.0.1"].includes(window.location.hostname)
     ? PUBLIC_RETURN_URL
