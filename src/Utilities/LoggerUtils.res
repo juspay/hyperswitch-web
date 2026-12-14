@@ -79,10 +79,7 @@ let errorScreenReasonToString = (reason: HyperLoggerTypes.errorScreenReason) =>
   }
 
 let getLoadErrorDetails = json =>
-  switch json->CommonUtils.getDictFromJson->Dict.get("error") {
-  | Some(error) => error
-  | None => JSON.Encode.null
-  }
+  json->CommonUtils.getDictFromJson->CommonUtils.getJsonFromDict("error", JSON.Encode.null)
 
 let getClientListErrorReason = (json): HyperLoggerTypes.errorScreenReason => {
   let isApiError =
