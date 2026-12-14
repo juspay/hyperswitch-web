@@ -26,12 +26,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v5
+        uses: crazy-max/ghaction-import-gpg@d6f3f49f3345e29369fe57596a3ca8f94c4d2ca7 # v5
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
@@ -48,8 +49,9 @@ jobs:
 
       - name: Determine next tag version
         id: get-next-tag
+        env:
+          DATE_PREFIX: ${{ steps.get-date.outputs.date }}
         run: |
-          DATE_PREFIX=${{ steps.get-date.outputs.date }}
           EXISTING_TAGS=$(git tag -l "${DATE_PREFIX}.*" | sort)
           COUNT=$(echo "$EXISTING_TAGS" | grep -c . || true)
           VERSION=$(printf "%02d" $COUNT)
@@ -63,6 +65,11 @@ jobs:
           git config --global user.email "pritish.budhiraja@gmail.com"
 
       - name: Create and push tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.get-next-tag.outputs.tag }}
         run: |
-          git tag -s "${{ steps.get-next-tag.outputs.tag }}" -m "${{ steps.get-next-tag.outputs.tag }}"
-          git push origin "${{ steps.get-next-tag.outputs.tag }}"
+          # Read the token from this step's environment without persisting it.
+          gh auth setup-git
+          git tag -s "$TAG" -m "$TAG"
+          git push origin "$TAG"

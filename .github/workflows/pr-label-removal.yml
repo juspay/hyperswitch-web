@@ -20,47 +20,22 @@ on:
         required: true
         type: number
 
+permissions:
+  issues: write
+
 jobs:
   pr-label:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v2
-
-      - name: Remove all labels and add 'closed'
+      - name: Set PR labels to 'closed'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
-          echo "PR number: $PR_NUMBER"
-
-          echo "Fetching current labels..."
-          RESPONSE=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}")
-
-          echo "API Response: $RESPONSE"
-
-          EXISTING_LABELS=$(echo "$RESPONSE" | jq -r '[.labels[]?.name] | join(" ")')
-
-          echo "Existing labels: $EXISTING_LABELS"
-
-          if [ -z "$EXISTING_LABELS" ]; then
-            echo "No labels to remove."
-          else
-            for LABEL in $EXISTING_LABELS; do
-              echo "Removing label: $LABEL"
-              curl -X DELETE \
-                -H "Authorization: Bearer $GH_TOKEN" \
-                -H "Accept: application/vnd.github.v3+json" \
-                "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/${LABEL}"
-            done
-          fi
-
-          echo "Adding 'closed' label..."
-          curl -X POST \
+          curl --fail-with-body --silent --show-error -X PUT \
             -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github.v3+json" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
             --data '{"labels":["closed"]}' \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels"
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels"

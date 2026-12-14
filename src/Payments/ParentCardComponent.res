@@ -425,7 +425,7 @@ let make = (
   ))
 
   let mountPostMessage = React.useCallback(
-    (mountedIframeRef, selectorString, _sdkHandleOneClickConfirmPayment) => {
+    (mountedIframeRef, selectorString, _sdkHandleOneClickConfirmPayment, _currentOptions) => {
       let (
         currentOptionsJson,
         currentPaymentOptionsJson,
@@ -497,7 +497,6 @@ let make = (
         "paymentMethodsSDK",
         Dict.make()->JSON.Encode.object,
         setIframeRefFn,
-        [],
         mountPostMessage,
         ~appearance=Dict.make()->JSON.Encode.object,
         ~redirectionFlags,

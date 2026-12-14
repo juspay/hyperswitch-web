@@ -187,7 +187,13 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
     | PaymentMethodsSDK
     | Payment => {
         let paymentOptions = PaymentType.itemToObjMapper(optionsDict, logger)
-        setOptionsPayment(prev => {...paymentOptions, subscriptionEvents: prev.subscriptionEvents})
+        setOptionsPayment(prev => {
+          ...paymentOptions,
+          subscriptionEvents: prev.subscriptionEvents,
+          customerPaymentMethods: optionsDict->Dict.get("customerPaymentMethods")->Option.isSome
+            ? paymentOptions.customerPaymentMethods
+            : prev.customerPaymentMethods,
+        })
         optionsCallback(paymentOptions)
       }
     | _ => ()
@@ -265,7 +271,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
       }
     | LoadError(x) =>
       logger.setLogError(
-        ~value="LoadError: " ++ x->JSON.stringify,
+        ~value="LoadError(clientList): " ++ x->JSON.stringify,
         ~eventName=LOADER_CHANGED,
         ~latency=finalLoadLatency,
       )
@@ -280,6 +286,19 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
         )
       },
     )
+  })
+
+  React.useEffect0(() => {
+    let userEvents = ["pointerdown", "keydown", "touchstart"]
+    let hasLogged = ref(false)
+    let onInteract = (ev: {"type": string}) =>
+      if !hasLogged.contents {
+        hasLogged := true
+        LoggerUtils.logUserInteracted(~logger, ~event=ev["type"])
+      }
+    userEvents->Array.forEach(event => Window.addEventListener(event, onInteract))
+
+    Some(() => userEvents->Array.forEach(event => Window.removeEventListener(event, onInteract)))
   })
 
   React.useEffect(() => {
@@ -315,6 +334,15 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
       let json = ev.data->safeParse
       try {
         let dict = json->getDictFromJson
+
+        if dict->getDictIsSome("isPaymentCompleteHandlerProvided") {
+          let isCallbackUsedVal = dict->Utils.getBool("isPaymentCompleteHandlerProvided", false)
+          setIsCompleteCallbackUsed(_ => isCallbackUsedVal)
+        }
+        if dict->getDictIsSome("isPaymentButtonHandlerProvided") {
+          let isSDKClick = dict->Utils.getBool("isPaymentButtonHandlerProvided", false)
+          setIsPaymentButtonHandlerProvided(_ => isSDKClick)
+        }
 
         // Card-form ports are never taken from the host page: script there could read
         // every keystroke through them. See CardFormPortHandshake.
@@ -366,15 +394,6 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
                 logger.setMetadata(metadata)
               }
 
-              if dict->getDictIsSome("isPaymentCompleteHandlerProvided") {
-                let isCallbackUsedVal =
-                  dict->Utils.getBool("isPaymentCompleteHandlerProvided", false)
-                setIsCompleteCallbackUsed(_ => isCallbackUsedVal)
-              }
-              if dict->getDictIsSome("isPaymentButtonHandlerProvided") {
-                let isSDKClick = dict->Utils.getBool("isPaymentButtonHandlerProvided", false)
-                setIsPaymentButtonHandlerProvided(_ => isSDKClick)
-              }
               if dict->getDictIsSome("paymentOptions") {
                 let paymentOptions = dict->getDictFromObj("paymentOptions")
                 setPaymentOptionsJson(_ => paymentOptions->JSON.Encode.object)
@@ -390,6 +409,9 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
                 })
                 logger.setClientSecret(clientSecret)
                 logger.setSdkAuthorization(sdkAuthorization)
+                if pmSessionId !== "" {
+                  logger.setPaymentId(pmSessionId)
+                }
 
                 // Update top redirection atom
                 updateRedirectionFlags(paymentOptions)
@@ -435,6 +457,9 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
             })
             logger.setClientSecret(clientSecret)
             logger.setSdkAuthorization(sdkAuthorization)
+            if pmSessionId !== "" {
+              logger.setPaymentId(pmSessionId)
+            }
 
             // Update top redirection atom
             updateRedirectionFlags(paymentOptions)
@@ -447,7 +472,6 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
         } else if dict->getDictIsSome("paymentElementsUpdate") {
           updateOptions(dict)
         } else if dict->getDictIsSome("ElementsUpdate") {
-          logger.setLogInfo(~value="SDK Credentials Received from Loader", ~eventName=UPDATE_SDK)
           let optionsDict = dict->getDictFromObj("options")
           setPaymentOptionsJson(prev => {
             let updatedPaymentOptions = prev->getDictFromJson->Dict.copy
@@ -479,6 +503,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
           let sdkAuthorization = dict->Dict.get("sdkAuthorization")
           switch sdkAuthorization {
           | Some(val) =>
+            logger.setSdkAuthorization(val->getStringFromJson(""))
             setKeys(prev => {
               ...prev,
               sdkAuthorization: Some(val->getStringFromJson("")),
@@ -492,6 +517,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
             })
           | None => ()
           }
+          logger.setLogInfo(~value="SDK Credentials Received from Loader", ~eventName=UPDATE_SDK)
           if optionsDict->Dict.keysToArray->Array.length > 0 {
             optionsDict->loadTheme(res => dict->setConfigs(res))
           }
@@ -622,7 +648,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
               )
             | LoadError(x) =>
               logger.setLogError(
-                ~value="LoadError: " ++ x->JSON.stringify,
+                ~value="LoadError(clientList): " ++ x->JSON.stringify,
                 ~eventName=LOADER_CHANGED,
                 ~latency=finalLoadLatency,
               )
@@ -691,13 +717,13 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
           | Loaded(_) =>
             logger.setLogInfo(
               ~value="Loaded",
-              ~eventName=SDK_CONFIGS_CALL,
+              ~eventName=LOADER_CHANGED,
               ~latency=finalLoadLatency,
             )
           | LoadError(x) =>
             logger.setLogError(
-              ~value="LoadError: " ++ x->JSON.stringify,
-              ~eventName=SDK_CONFIGS_CALL,
+              ~value="LoadError(sdkConfigs): " ++ x->JSON.stringify,
+              ~eventName=LOADER_CHANGED,
               ~latency=finalLoadLatency,
             )
           | _ => ()
@@ -765,8 +791,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
   let isReady = SubscriptionEventHooks.useIsReadyEmitted()
   let lastSentHeightRef = React.useRef(None)
   let hasSentReadyResizeRef = React.useRef(false)
-  let elementType =
-    paymentMode->CardThemeType.getPaymentMode->CardThemeType.getPaymentModeToString
+  let elementType = paymentMode->CardThemeType.getPaymentMode->CardThemeType.getPaymentModeToString
   React.useEffect(() => {
     let isFirstAfterReady = isReady && !hasSentReadyResizeRef.current
     let hasChanged = lastSentHeightRef.current != Some(iframeHeight)
