@@ -69,7 +69,7 @@ let make = (
         <ErrorBoundary.LoggedErrorTextAndImage
           divRef
           level={ErrorBoundary.Top}
-          reason=ClientListFailed
+          reason={error->LoggerUtils.getClientListErrorReason}
           componentType
           details={error->LoggerUtils.getLoadErrorDetails}
         />

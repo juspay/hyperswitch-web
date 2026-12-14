@@ -1,5 +1,12 @@
 type errorLevel = Top | RequestButton | PaymentMethod
 
+let errorLevelToString = level =>
+  switch level {
+  | Top => "top"
+  | RequestButton => "request_button"
+  | PaymentMethod => "payment_method"
+  }
+
 let errorIcon = {
   <svg
     xmlns="http://www.w3.org/2000/svg" width="50" height="50" viewBox="0 0 512 512" id="dead-ghost">
@@ -133,7 +140,13 @@ module LoggedErrorTextAndImage = {
     let logger = Jotai.useAtomValue(JotaiAtoms.loggerAtom)
 
     React.useEffect0(() => {
-      LoggerUtils.logErrorScreenRendered(~logger, ~reason, ~componentType, ~details)
+      LoggerUtils.logErrorScreenRendered(
+        ~logger,
+        ~reason,
+        ~componentType,
+        ~level=level->errorLevelToString,
+        ~details,
+      )
       None
     })
 
@@ -160,6 +173,10 @@ module ErrorCard = {
     // across by hand or they cannot be attributed to the flow that crashed.
     let keys = Jotai.useAtomValue(JotaiAtoms.keys)
     let sessionId = Jotai.useAtomValue(JotaiAtoms.sessionId)
+    let logger = Jotai.useAtomValue(JotaiAtoms.loggerAtom)
+    let url = RescriptReactRouter.useUrl()
+    let paymentMode =
+      CardUtils.getQueryParamsDictforKey(url.search, "componentName")->CardThemeType.getPaymentMode
 
     React.useEffect0(() => {
       let loggingLevel = GlobalVars.loggingLevelStr
@@ -196,25 +213,33 @@ module ErrorCard = {
         }
         let errorScreenLogs = switch level {
         | RequestButton => []
-        | _ => [
-            {
-              ...errorLog,
-              eventName: ERROR_SCREEN_RENDERED,
-              value: LoggerUtils.getErrorScreenValue(
-                ~reason=ComponentCrashed,
-                ~componentType=componentName,
-                ~details=[
-                  (
-                    "message",
-                    errorDict
-                    ->Utils.getDictFromDict("error")
-                    ->Utils.getString("message", "")
-                    ->JSON.Encode.string,
-                  ),
-                ]->Utils.getJsonFromArrayOfJson,
-              ),
-            },
-          ]
+        | _ =>
+          let reason: HyperLoggerTypes.errorScreenReason = ComponentCrashed
+          let componentType = paymentMode->CardThemeType.getPaymentModeToString
+          let level = level->errorLevelToString
+          let details = [
+            ("boundary", componentName->JSON.Encode.string),
+            (
+              "message",
+              errorDict
+              ->Utils.getDictFromDict("error")
+              ->Utils.getString("message", "")
+              ->JSON.Encode.string,
+            ),
+          ]->Utils.getJsonFromArrayOfJson
+          if logger !== LoggerUtils.defaultLoggerConfig {
+            LoggerUtils.logErrorScreenRendered(~logger, ~reason, ~componentType, ~level, ~details)
+            []
+          } else {
+            [
+              {
+                ...errorLog,
+                eventName: ERROR_SCREEN_RENDERED,
+                source: HyperLogger.getSourceString(Elements(paymentMode)),
+                value: LoggerUtils.getErrorScreenValue(~reason, ~componentType, ~level, ~details),
+              },
+            ]
+          }
         }
         beaconApiCall([errorLog, ...errorScreenLogs])
       }

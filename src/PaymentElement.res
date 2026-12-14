@@ -905,15 +905,9 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
         />
       } else {
         switch paymentMethodList {
-        | LoadError(error) =>
+        | LoadError(_) =>
           <RenderIf condition={paymentMethodListValue.payment_methods->Array.length === 0}>
-            <ErrorBoundary.LoggedErrorTextAndImage
-              divRef
-              level={Top}
-              reason=EmptyPaymentMethodList
-              componentType={CardThemeType.getPaymentModeToString(paymentType)}
-              details={error->LoggerUtils.getLoadErrorDetails}
-            />
+            <ErrorBoundary.ErrorTextAndImage divRef level={Top} />
           </RenderIf>
         | _ =>
           <RenderIf

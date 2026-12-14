@@ -84,10 +84,18 @@ let getLoadErrorDetails = json =>
   | None => JSON.Encode.null
   }
 
-let getErrorScreenValue = (~reason, ~componentType, ~details) =>
+let getClientListErrorReason = (json): HyperLoggerTypes.errorScreenReason => {
+  let isApiError =
+    json == Dict.make()->JSON.Encode.object ||
+      json->CommonUtils.getDictFromJson->Dict.get("error")->Option.isSome
+  isApiError ? ClientListFailed : EmptyPaymentMethodList
+}
+
+let getErrorScreenValue = (~reason, ~componentType, ~level, ~details) =>
   [
     ("reason", reason->errorScreenReasonToString->JSON.Encode.string),
     ("componentType", componentType->JSON.Encode.string),
+    ("level", level->JSON.Encode.string),
     ("details", details),
   ]->CommonUtils.getJsonStringFromArrayOfJson
 
@@ -95,10 +103,14 @@ let logErrorScreenRendered = (
   ~logger: HyperLoggerTypes.loggerMake,
   ~reason,
   ~componentType,
+  ~level,
   ~details=JSON.Encode.null,
 ) => {
   let eventName: HyperLoggerTypes.eventName = ERROR_SCREEN_RENDERED
-  logger.setLogError(~value=getErrorScreenValue(~reason, ~componentType, ~details), ~eventName)
+  logger.setLogError(
+    ~value=getErrorScreenValue(~reason, ~componentType, ~level, ~details),
+    ~eventName,
+  )
 }
 
 let logInputChangeInfo = (text, logger: HyperLoggerTypes.loggerMake) => {
