@@ -41,36 +41,26 @@ let logApi = (
   ~apiLogType: HyperLoggerTypes.apiLogType,
   ~url="",
   ~paymentMethod="",
-  ~result: JSON.t=Dict.make()->JSON.Encode.object,
   ~optLogger: option<HyperLoggerTypes.loggerMake>,
   ~logType: HyperLoggerTypes.logType=INFO,
   ~logCategory: HyperLoggerTypes.logCategory=API,
   ~isPaymentSession: bool=false,
 ) => {
-  let (value, _) = switch apiLogType {
-  | Request => ([("url", url->JSON.Encode.string)], [])
-  | Response => (
-      [("url", url->JSON.Encode.string), ("statusCode", statusCode->JSON.Encode.int)],
-      [("response", data)],
-    )
-  | NoResponse => (
-      [
-        ("url", url->JSON.Encode.string),
-        ("statusCode", statusCode->JSON.Encode.int),
-        ("response", data),
-        ("diagnostics", getNetworkErrorDiagnostics()),
-      ],
-      [("response", data)],
-    )
-  | Err => (
-      [
-        ("url", url->JSON.Encode.string),
-        ("statusCode", statusCode->JSON.Encode.int),
-        ("response", data),
-      ],
-      [("response", data)],
-    )
-  | Method => ([("method", paymentMethod->JSON.Encode.string)], [("result", result)])
+  let value = switch apiLogType {
+  | Request => [("url", url->JSON.Encode.string)]
+  | Response => [("url", url->JSON.Encode.string), ("statusCode", statusCode->JSON.Encode.int)]
+  | NoResponse => [
+      ("url", url->JSON.Encode.string),
+      ("statusCode", statusCode->JSON.Encode.int),
+      ("response", data),
+      ("diagnostics", getNetworkErrorDiagnostics()),
+    ]
+  | Err => [
+      ("url", url->JSON.Encode.string),
+      ("statusCode", statusCode->JSON.Encode.int),
+      ("response", data),
+    ]
+  | Method => [("method", paymentMethod->JSON.Encode.string)]
   }
   switch optLogger {
   | Some(logger) =>

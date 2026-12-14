@@ -729,7 +729,6 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
                     logApi(
                       ~apiLogType=Method,
                       ~optLogger=Some(logger),
-                      ~result=val,
                       ~paymentMethod="confirmPayment",
                       ~eventName=CONFIRM_PAYMENT,
                     )
@@ -1026,7 +1025,6 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
                 logApi(
                   ~apiLogType=Method,
                   ~optLogger=Some(logger),
-                  ~result=val,
                   ~paymentMethod="confirmCardPayment",
                   ~eventName=CONFIRM_CARD_PAYMENT,
                 )
