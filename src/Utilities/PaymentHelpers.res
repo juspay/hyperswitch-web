@@ -1035,23 +1035,17 @@ let rec intentCall = (
         )
         url.searchParams.set("status", "failed")
         let exceptionMessage = err->formatException
-        let (statusCode, apiLogType): (
-          int,
-          HyperLoggerTypes.apiLogType,
-        ) = switch receivedStatusCode.contents {
-        | Some(statusCode) => (statusCode, ResponseException)
-        | None => (0, NoResponse)
-        }
-        logApi(
-          ~optLogger,
-          ~url=uri,
-          ~eventName,
-          ~statusCode,
-          ~apiLogType,
-          ~data=exceptionMessage,
-          ~logType=ERROR,
-          ~logCategory=API,
-          ~isPaymentSession,
+        optLogger->Option.forEach(
+          logger =>
+            LogAPIResponse.logApiResponse(
+              ~logger,
+              ~uri,
+              ~eventName=Some(eventName),
+              ~status=Exception,
+              ~statusCode=?receivedStatusCode.contents,
+              ~data=exceptionMessage,
+              ~isPaymentSession,
+            ),
         )
         if counter >= 5 {
           if !isPaymentSession {
