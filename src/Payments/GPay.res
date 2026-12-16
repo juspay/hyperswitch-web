@@ -361,6 +361,8 @@ let make = (
   let submitCallback = GooglePayHelpers.useSubmitCallback(~isWallet, ~sessionObj, ~componentName)
   PaymentMessageHooks.useSubmitPaymentData(submitCallback)
 
+  let buttonClipHeightClass = resolvedButtonSizeMode == "fill" ? "h-full" : ""
+
   if isWallet {
     <>
       <RenderIf condition={shouldShowWalletShimmer}>
@@ -373,9 +375,18 @@ let make = (
             pointerEvents: updateSession ? "none" : "auto",
             opacity: updateSession ? "0.5" : "1.0",
           }
-          id="google-pay-button"
-          className={`w-full flex flex-row justify-center rounded-md`}
-        />
+          className="w-full"
+        >
+          <div
+            style={borderRadius: `${resolvedButtonRadius->Int.toString}px`}
+            className={`flex justify-center overflow-hidden ${buttonClipHeightClass}`}
+          >
+            <div
+              id="google-pay-button"
+              className="flex justify-center shrink-0 w-max min-w-full h-full"
+            />
+          </div>
+        </div>
       </RenderIf>
     </>
   } else {
