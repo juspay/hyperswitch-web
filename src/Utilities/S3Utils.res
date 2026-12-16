@@ -57,16 +57,6 @@ let fetchCountryStateFromS3 = endpoint => {
 let getBaseUrl = GlobalVars.isLocal ? "" : GlobalVars.sdkUrl
 
 let fetchCountryStateData = async (~logger: HyperLoggerTypes.loggerMake) => {
-  // Only `en` is published under assets/v1/jsons/location. Every other locale, including browser
-  // locales such as `en-US`, returns 403, so the locale-specific request only added a failed round
-  // trip before the `en` fallback. Restore it once localized files are published.
-  // let normalizedLocale = getNormalizedLocale(locale)
-  // let endpoint = `${getBaseUrl}/assets/v1/jsons/location/${normalizedLocale}`
-  // try {
-  //   await fetchCountryStateFromS3(endpoint)
-  // } catch {
-  // | _ => (the `en` request below)
-  // }
   try {
     await fetchCountryStateFromS3(`${getBaseUrl}/assets/v1/jsons/location/en`)
   } catch {
