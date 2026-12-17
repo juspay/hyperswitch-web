@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(KlarnaCheckout.default))
+let make = LazyUtils.lazyWithRetry(() => import(KlarnaCheckout.default))

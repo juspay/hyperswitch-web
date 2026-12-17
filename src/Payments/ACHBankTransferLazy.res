@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(ACHBankTransfer.default))
+let make = LazyUtils.lazyWithRetry(() => import(ACHBankTransfer.default))

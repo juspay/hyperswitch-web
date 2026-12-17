@@ -1,1 +1,1 @@
-let make = React.lazy_(() => Js.import(BacsBankDebit.default))
+let make = LazyUtils.lazyWithRetry(() => import(BacsBankDebit.default))
