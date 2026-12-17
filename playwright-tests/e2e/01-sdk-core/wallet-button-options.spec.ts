@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Hermetic } from "../../fixtures/hermetic";
 import { test, expect, type Sdk } from "../../fixtures";
-import { CLIENT_BASE_URL } from "../../fixtures/env";
+import { CLIENT_BASE_URL, SDK_URL } from "../../fixtures/env";
 
 const walletReturnUrl = `${CLIENT_BASE_URL}/return`;
 
@@ -262,6 +262,55 @@ test.describe("Google Pay button options @hermetic-only", () => {
 });
 
 test.describe("Apple Pay button options @hermetic-only", () => {
+  test("reports the native Apple Pay exception and its WebKit location", async ({
+    checkout,
+    page,
+  }) => {
+    const errors: unknown[] = [];
+    page.on("request", (request) => {
+      if (
+        request.url() !== `${SDK_URL}/test-analytics` ||
+        request.method() !== "POST"
+      )
+        return;
+      for (const row of request.postDataJSON()) {
+        if (row.event_name === "APPLE_PAY_FLOW" && row.log_type === "ERROR") {
+          errors.push(JSON.parse(row.value));
+        }
+      }
+    });
+    const location = {
+      sourceURL: `${SDK_URL}/HyperLoader.js`,
+      line: 2,
+      column: 537474,
+    };
+    await page.addInitScript((location) => {
+      Object.defineProperty(window, "ApplePaySession", {
+        configurable: true,
+        value: class {
+          static canMakePayments() {
+            throw Object.assign(
+              new DOMException("Payment permission denied", "SecurityError"),
+              location,
+            );
+          }
+        },
+      });
+    }, location);
+    await checkout.open({
+      waitForReady: true,
+      options: { wallets: { walletReturnUrl, applePay: "auto" } },
+    });
+    await expect.poll(() => errors.length).toBeGreaterThan(0);
+    expect(errors).toContainEqual(
+      expect.objectContaining({
+        name: "SecurityError",
+        message: "Payment permission denied",
+        ...location,
+      }),
+    );
+  });
+
   test("legacy shared style keeps a plain button in the theme's style", async ({
     checkout,
     sdk,

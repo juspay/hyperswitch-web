@@ -595,6 +595,37 @@ let make = (
               ~targetOrigin=sdkOrigin,
             )
 
+          let logApplePayException = exn => {
+            let (cause, details) = switch exn {
+            | JsExn(error) =>
+              let cause = error->anyTypeToJson
+              let properties = cause->getDictFromJson
+              // Native errors can expose these fields through non-enumerable properties.
+              let coordinate = key => properties->Dict.get(key)->Option.flatMap(JSON.Decode.float)
+              let details = {
+                "name": error->JsExn.name,
+                "message": error->JsExn.message->Option.orElse(cause->JSON.Decode.string),
+                "sourceURL": properties
+                ->Dict.get("sourceURL")
+                ->Option.flatMap(JSON.Decode.string)
+                ->Option.orElse(error->JsExn.fileName),
+                "line": coordinate("line")->Option.orElse(coordinate("lineNumber")),
+                "column": coordinate("column")->Option.orElse(coordinate("columnNumber")),
+              }->anyTypeToJson
+              (cause, details)
+            | _ =>
+              let cause = exn->anyTypeToJson
+              (cause, cause)
+            }
+            Console.error2("CANNOT MAKE PAYMENT USING APPLE PAY:", cause)
+            logger.setLogInfo(
+              ~value=details->JSON.stringify,
+              ~eventName=APPLE_PAY_FLOW,
+              ~paymentMethod="APPLE_PAY",
+              ~logType=ERROR,
+            )
+          }
+
           if dict->Dict.get("applePayMounted")->Option.isSome {
             if (
               switch wallets.applePay {
@@ -624,14 +655,7 @@ let make = (
                   }
                 } catch {
                 | exn => {
-                    let exnString = exn->anyTypeToJson->JSON.stringify
-                    Console.error("CANNOT MAKE PAYMENT USING APPLE PAY: " ++ exnString)
-                    logger.setLogInfo(
-                      ~value=exnString,
-                      ~eventName=APPLE_PAY_FLOW,
-                      ~paymentMethod="APPLE_PAY",
-                      ~logType=ERROR,
-                    )
+                    logApplePayException(exn)
                     postApplePayUnavailable()
                   }
                 }
@@ -655,16 +679,7 @@ let make = (
 
                 mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
               } catch {
-              | exn => {
-                  let exnString = exn->anyTypeToJson->JSON.stringify
-                  Console.error("CANNOT MAKE PAYMENT USING APPLE PAY: " ++ exnString)
-                  logger.setLogInfo(
-                    ~value=exnString,
-                    ~eventName=APPLE_PAY_FLOW,
-                    ~paymentMethod="APPLE_PAY",
-                    ~logType=ERROR,
-                  )
-                }
+              | exn => logApplePayException(exn)
               }
             }
           }
