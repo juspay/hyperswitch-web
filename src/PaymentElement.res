@@ -538,10 +538,12 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
           }}
         </SessionPaymentWrapper>
       | _ =>
-        <ReusableReactSuspense
-          loaderComponent={<LoaderPaymentShimmer />} componentName="PaymentMethodsWrapperLazy">
-          <PaymentMethodsWrapperLazy paymentMethodName=selectedOption />
-        </ReusableReactSuspense>
+        <RenderIf condition={selectedOption !== ""}>
+          <ReusableReactSuspense
+            loaderComponent={<LoaderPaymentShimmer />} componentName="PaymentMethodsWrapperLazy">
+            <PaymentMethodsWrapperLazy paymentMethodName=selectedOption />
+          </ReusableReactSuspense>
+        </RenderIf>
       }}
       </ErrorBoundary>
     </>

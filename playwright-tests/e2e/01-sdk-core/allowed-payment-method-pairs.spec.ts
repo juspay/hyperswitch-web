@@ -1,5 +1,6 @@
 import { test, expect, CARD_FIELDS_IFRAME, testIds } from "../../fixtures";
 import { CLIENT_BASE_URL } from "../../fixtures/env";
+import { offerGooglePay } from "./google-pay-helpers";
 
 for (const scenario of [
   {
@@ -170,43 +171,7 @@ test("wallet-only pairs render the available wallet without a card form @hermeti
   hermetic,
   context,
 }) => {
-  await context.route("https://pay.google.com/gp/p/js/pay.js", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: `window.google = {payments: {api: {PaymentsClient: class {
-      isReadyToPay() { return Promise.resolve({result: true}); }
-      createButton() { const button = document.createElement('button'); button.textContent = 'Test Google Pay'; return button; }
-    }}}};`,
-    }),
-  );
-  hermetic.override("clientList", (route) => {
-    const body = route.body as { payment_methods_enabled: object[] };
-    return {
-      ...route,
-      body: {
-        ...body,
-        payment_methods_enabled: [
-          ...body.payment_methods_enabled,
-          {
-            payment_method: "wallet",
-            payment_method_type: "google_pay",
-            payment_experience: ["invoke_sdk_client"],
-          },
-        ],
-      },
-    };
-  });
-  hermetic.override("sessionTokens", {
-    session_token: [
-      {
-        wallet_name: "google_pay",
-        connector: "stripe",
-        allowed_payment_methods: [],
-        transaction_info: { currency_code: "USD", total_price: "10" },
-        merchant_info: { merchant_name: "Wallet pair test" },
-      },
-    ],
-  });
+  await offerGooglePay(context, hermetic);
   await checkout.open({
     options: {
       allowedPaymentMethods: [
