@@ -117,7 +117,12 @@ let make = (
     <RenderIf
       condition={showAddScreen &&
       paymentManagementListValue.paymentMethodsEnabled->Array.length == 0}>
-      <ErrorBoundary.ErrorTextAndImage divRef level={Top} />
+      <ErrorBoundary.LoggedErrorTextAndImage
+        divRef
+        level={Top}
+        reason=NoPaymentManagementMethods
+        componentType={CardThemeType.getPaymentModeToString(paymentType)}
+      />
     </RenderIf>
     <RenderIf condition={!showAddScreen}>
       <RenderIf condition={!isLoading}>

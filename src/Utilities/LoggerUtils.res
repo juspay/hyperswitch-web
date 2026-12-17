@@ -66,6 +66,50 @@ let logElementLoading = (~logger: HyperLoggerTypes.loggerMake, ~componentType) =
   )
 }
 
+let errorScreenReasonToString = (reason: HyperLoggerTypes.errorScreenReason) =>
+  switch reason {
+  | ClientListFailed => "client_list_failed"
+  | SdkConfigsFailed => "sdk_configs_failed"
+  | EmptyPaymentMethodList => "empty_payment_method_list"
+  | NoAllowedPaymentMethods => "no_allowed_payment_methods"
+  | VaultScriptFailed => "vault_script_failed"
+  | PaymentManagementListFailed => "payment_management_list_failed"
+  | NoPaymentManagementMethods => "no_payment_management_methods"
+  | ComponentCrashed => "component_crashed"
+  }
+
+let getLoadErrorDetails = json =>
+  json->CommonUtils.getDictFromJson->CommonUtils.getJsonFromDict("error", JSON.Encode.null)
+
+let getClientListErrorReason = (json): HyperLoggerTypes.errorScreenReason => {
+  let isApiError =
+    json == Dict.make()->JSON.Encode.object ||
+      json->CommonUtils.getDictFromJson->Dict.get("error")->Option.isSome
+  isApiError ? ClientListFailed : EmptyPaymentMethodList
+}
+
+let getErrorScreenValue = (~reason, ~componentType, ~level, ~details) =>
+  [
+    ("reason", reason->errorScreenReasonToString->JSON.Encode.string),
+    ("componentType", componentType->JSON.Encode.string),
+    ("level", level->JSON.Encode.string),
+    ("details", details),
+  ]->CommonUtils.getJsonStringFromArrayOfJson
+
+let logErrorScreenRendered = (
+  ~logger: HyperLoggerTypes.loggerMake,
+  ~reason,
+  ~componentType,
+  ~level,
+  ~details=JSON.Encode.null,
+) => {
+  let eventName: HyperLoggerTypes.eventName = ERROR_SCREEN_RENDERED
+  logger.setLogError(
+    ~value=getErrorScreenValue(~reason, ~componentType, ~level, ~details),
+    ~eventName,
+  )
+}
+
 let logInputChangeInfo = (text, logger: HyperLoggerTypes.loggerMake) => {
   logger.setLogInfo(~value=text, ~eventName=INPUT_FIELD_CHANGED)
 }
@@ -622,6 +666,7 @@ let apiEventInitMapper = (eventName: HyperLoggerTypes.eventName): option<
   | USER_INTERACTED
   | PAYMENT_CONFIRM_TRIGGERED
   | CONFIRM_NEXT_ACTION
+  | ERROR_SCREEN_RENDERED
   | CLIENT_LIST_CALL_INIT =>
     None
   }
