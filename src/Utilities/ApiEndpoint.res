@@ -4,9 +4,15 @@ let sdkDomainUrl = `${GlobalVars.sdkUrl}${GlobalVars.repoPublicPath}`
 
 let apiEndPoint: ref<option<string>> = ref(None)
 
-let setApiEndPoint = str => {
-  apiEndPoint := Some(str)
-}
+let isValidEndPoint = endpoint =>
+  endpoint === GlobalVars.backendEndPoint ||
+  endpoint === GlobalVars.confirmEndPoint ||
+  PaymentMessageSecurity.isSecureApiUrl(endpoint)
+
+let setApiEndPoint = endpoint =>
+  if isValidEndPoint(endpoint) {
+    apiEndPoint := Some(endpoint)
+  }
 
 let getFullscreenIframeUrl = (~sdkDomain=sdkDomainUrl, ~fullscreenType) => {
   let fullscreenType = fullscreenType === "" ? "fullscreen" : fullscreenType
@@ -26,6 +32,17 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
     GlobalVars.isProd && testMode ? "https://beta.hyperswitch.io/api" : backendEndPoint
   }
 }
+
+let getValidEndPointOrDefault = (endpoint, ~publishableKey) =>
+  isValidEndPoint(endpoint) ? endpoint : getApiEndPoint(~publishableKey)
+
+let applyCustomBackendUrl = customBackendUrl =>
+  if isValidEndPoint(customBackendUrl) {
+    apiEndPoint := Some(customBackendUrl)
+    customBackendUrl
+  } else {
+    ""
+  }
 
 // Canonical Hyperswitch-hosted backend by env, independent of any self-hosted
 // ENV_BACKEND_URL. Mirrors the sdkUrl / backendEndPoint host family that the vault iframe

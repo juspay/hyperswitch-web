@@ -24,6 +24,7 @@ type redirectUrl = {
   href: string,
   origin: string,
   host: string,
+  hostname: string,
   pathname: string,
   protocol: string,
   username: string,
@@ -51,6 +52,14 @@ let httpUrl = url => {
 }
 
 let originOf = url => httpUrl(url)->Option.map(url => url.origin)
+
+let loopbackHosts = ["localhost", "127.0.0.1", "[::1]"]
+
+let isSecureApiUrl = url =>
+  switch httpUrl(url) {
+  | Some(parsed) => parsed.protocol === "https:" || loopbackHosts->Array.includes(parsed.hostname)
+  | None => false
+  }
 
 // Script-executing and local-content schemes are never a payment return destination.
 let blockedReturnProtocols = ["javascript:", "data:", "vbscript:", "blob:", "file:"]
