@@ -56,7 +56,7 @@ let fetchCountryStateFromS3 = endpoint => {
 
 let getBaseUrl = GlobalVars.isLocal ? "" : GlobalVars.sdkUrl
 
-let fetchCountryStateData = async (~logger: HyperLoggerTypes.loggerMake) => {
+let getCountryStateData = async (~logger=HyperLogger.make(~source=Elements(Payment))) => {
   try {
     await fetchCountryStateFromS3(`${getBaseUrl}/assets/v1/jsons/location/en`)
   } catch {
@@ -85,28 +85,10 @@ let fetchCountryStateData = async (~logger: HyperLoggerTypes.loggerMake) => {
   }
 }
 
-let countryStateDataPromise: ref<option<promise<countryStateData>>> = ref(None)
-
-let getCountryStateData = (
-  ~locale as _locale="en",
-  ~logger=HyperLogger.make(~source=Elements(Payment)),
-) =>
-  switch countryStateDataPromise.contents {
-  | Some(promise) => promise
-  | None => {
-      let promise = fetchCountryStateData(~logger)
-      countryStateDataPromise := Some(promise)
-      promise
-    }
-  }
-
-let initializeCountryData = async (
-  ~locale="en",
-  ~logger=HyperLogger.make(~source=Elements(Payment)),
-) => {
+let initializeCountryData = async (~logger=HyperLogger.make(~source=Elements(Payment))) => {
   try {
     open CountryStateDataRefs
-    let data = await getCountryStateData(~locale, ~logger)
+    let data = await getCountryStateData(~logger)
     countryDataRef.contents = data.countries
     stateDataRef.contents = data.states
     data

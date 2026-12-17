@@ -40,7 +40,6 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
   let url = RescriptReactRouter.useUrl()
   let componentName = CardUtils.getQueryParamsDictforKey(url.search, "componentName")
   let isPaymentMethodsSDKSurface = componentName == "paymentMethodsSDK"
-  let needsCountryStateData = !isPaymentMethodsSDKSurface && componentName != "cardFormCoordinator"
   let fieldName = CardUtils.getQueryParamsDictforKey(url.search, "fieldName")
 
   let divRef = React.useRef(Nullable.null)
@@ -221,9 +220,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
       let resolvedLocale = requestedLocale === "auto" ? Window.Navigator.language : requestedLocale
       let localeString = await CardTheme.getLocaleObject(requestedLocale)
       let constantString = await CardTheme.getConstantStringsObject()
-      if needsCountryStateData {
-        let _ = await S3Utils.initializeCountryData(~locale=resolvedLocale, ~logger)
-      }
+      let _ = await S3Utils.initializeCountryData(~logger)
       setConfig(_ => {
         config: {
           appearance,
