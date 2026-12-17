@@ -80,6 +80,7 @@ let make = (
   | _ =>
     SILENT
   }
+  trackPageLifecycle()
   let mainLogFile: array<logFile> = []
   let sessionId = getRefFromOption(sessionId)
   let setSessionId = value => {
