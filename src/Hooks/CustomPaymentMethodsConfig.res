@@ -1,3 +1,8 @@
+type resolvedMessage = {
+  message: PaymentMessageTypes.message,
+  paymentMethodType: string,
+}
+
 let useCustomPaymentMethodConfigs = (~paymentMethod, ~paymentMethodType=?) => {
   let {paymentMethodsConfig} = Jotai.useAtomValue(JotaiAtoms.optionAtom)
   let allowedPmTypeForCardPayment = ["debit", "credit"]
@@ -6,15 +11,10 @@ let useCustomPaymentMethodConfigs = (~paymentMethod, ~paymentMethodType=?) => {
     let methodLevelConfig =
       paymentMethodsConfig->Array.find(config => config.paymentMethod == paymentMethod)
 
-    let methodLevelMessage =
-      methodLevelConfig
-      ->Option.map(config => config.message)
-      ->Option.getOr(PaymentType.defaultPaymentMethodMessage)
-
-    switch paymentMethodType {
-    | None => methodLevelMessage
+    let selectedType = switch paymentMethodType {
+    | None => None
     | Some(pmType) =>
-      let typeLevelMessage = methodLevelConfig->Option.flatMap(config =>
+      methodLevelConfig->Option.flatMap(config =>
         config.paymentMethodTypes
         ->Array.filter(
           pmTypeConfig =>
@@ -23,9 +23,16 @@ let useCustomPaymentMethodConfigs = (~paymentMethod, ~paymentMethodType=?) => {
               : pmTypeConfig.paymentMethodType == pmType,
         )
         ->Array.get(0)
-        ->Option.map(pmTypeConfig => pmTypeConfig.message)
       )
-      typeLevelMessage->Option.getOr(methodLevelMessage)
+    }
+    switch selectedType {
+    | Some(config) => {message: config.message, paymentMethodType: config.paymentMethodType}
+    | None => {
+        message: methodLevelConfig
+        ->Option.map(config => config.message)
+        ->Option.getOr(PaymentType.defaultPaymentMethodMessage),
+        paymentMethodType: "",
+      }
     }
   }, (paymentMethod, paymentMethodType, paymentMethodsConfig))
 }

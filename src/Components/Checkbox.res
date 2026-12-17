@@ -34,7 +34,14 @@ let checkboxCssStyle = (themeObj: CardThemeType.themeClass) => {
 }
 
 @react.component
-let make = (~isChecked, ~onChange, ~label, ~ariaLabelChecked="", ~ariaLabelUnchecked="") => {
+let make = (
+  ~isChecked,
+  ~onChange,
+  ~label,
+  ~labelContent=?,
+  ~ariaLabelChecked="",
+  ~ariaLabelUnchecked="",
+) => {
   let {themeObj} = Jotai.useAtomValue(JotaiAtoms.configAtom)
 
   let css = checkboxCssStyle(themeObj)
@@ -54,26 +61,46 @@ let make = (~isChecked, ~onChange, ~label, ~ariaLabelChecked="", ~ariaLabelUnche
     ""
   }
 
-  <div
-    className={`Checkbox ${checkboxState} flex flex-row gap-2 items-center`}
-    tabIndex=0
-    onKeyDown={event => {
-      let key = JsxEvent.Keyboard.key(event)
-      let keyCode = JsxEvent.Keyboard.keyCode(event)
-      if key == "Enter" || keyCode == 13 {
-        onChange(!isChecked)
-      }
-    }}
-    role="checkbox"
-    ariaChecked={isChecked ? #"true" : #"false"}
-    ariaLabel={ariaLabel->String.length > 0 ? ariaLabel : label}>
-    <style> {React.string(css)} </style>
-    <label className={`container CheckboxInput ${checkedState}`}>
-      <input tabIndex={-1} type_={`checkbox`} checked={isChecked} onChange={handleChange} />
-      <div className={`checkmark CheckboxInput ${checkedState}`} />
-      <div className={`CheckboxLabel ${checkBoxLabelState} ml-2 opacity-50 text-xs select-none`}>
-        {React.string(label)}
+  let checkbox =
+    <div
+      className={`Checkbox ${checkboxState} flex flex-row gap-2 items-center`}
+      tabIndex=0
+      onKeyDown={event => {
+        let key = JsxEvent.Keyboard.key(event)
+        let keyCode = JsxEvent.Keyboard.keyCode(event)
+        if key == "Enter" || keyCode == 13 {
+          onChange(!isChecked)
+        }
+      }}
+      role="checkbox"
+      ariaChecked={isChecked ? #"true" : #"false"}
+      ariaLabel={ariaLabel->String.length > 0 ? ariaLabel : label}
+    >
+      <style> {React.string(css)} </style>
+      <label className={`container CheckboxInput ${checkedState}`}>
+        <input tabIndex={-1} type_={`checkbox`} checked={isChecked} onChange={handleChange} />
+        <div className={`checkmark CheckboxInput ${checkedState}`} />
+        <RenderIf condition={labelContent->Option.isNone}>
+          <div
+            className={`CheckboxLabel ${checkBoxLabelState} ml-2 opacity-50 text-xs select-none`}
+          >
+            {React.string(label)}
+          </div>
+        </RenderIf>
+      </label>
+    </div>
+
+  switch labelContent {
+  | None => checkbox
+  | Some(content) =>
+    <div className="flex flex-row gap-2 items-center">
+      {checkbox}
+      <div
+        className={`CheckboxLabel ${checkBoxLabelState} opacity-50 text-xs select-none`}
+        onClick={_ => onChange(!isChecked)}
+      >
+        {content}
       </div>
-    </label>
-  </div>
+    </div>
+  }
 }
