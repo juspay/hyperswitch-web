@@ -44,7 +44,7 @@ jobs:
 
     steps:
       - name: Check admin permissions
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             try {
@@ -271,7 +271,7 @@ jobs:
       - name: Create Pull Request
         id: cpr
         continue-on-error: true
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
           CURRENT_VERSION: ${{ steps.version.outputs.current_version }}
@@ -331,7 +331,7 @@ jobs:
             }
 
       - name: Display Results and Next Steps
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           NEW_VERSION: ${{ steps.version.outputs.new_version }}
           CURRENT_VERSION: ${{ steps.version.outputs.current_version }}
