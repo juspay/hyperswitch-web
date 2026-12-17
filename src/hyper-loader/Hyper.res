@@ -183,7 +183,7 @@ logger.setLogInfo(
   ->JSON.stringify,
 )
 
-let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
+let make = (keys, options: option<JSON.t>) => {
   try {
     let publishableKey = switch keys->JSON.Classify.classify {
     | String(val) => val
@@ -238,10 +238,8 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
     if isPreloadEnabled {
       preloader()
     }
-    let analyticsInfoDict =
-      analyticsInfo->Option.flatMap(JSON.Decode.object)->Option.getOr(Dict.make())
-    let sessionID = analyticsInfoDict->getString("sessionID", getSessionId())
-    let sdkTimestamp = analyticsInfoDict->getString("timeStamp", Date.now()->Float.toString)
+    let sessionID = getSessionId()
+    let sdkTimestamp = Date.now()->Float.toString
     logger.setSessionId(sessionID)
     logger.setMerchantId(publishableKey)
     logger.setMetadata(analyticsMetadata)
