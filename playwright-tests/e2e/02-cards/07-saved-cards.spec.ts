@@ -18,6 +18,34 @@ import {
 
 const body = paymentBody({ customer_id: "hyperswitch_sdk_demo_id" });
 
+test("saved-card consent checkbox stays square when the terms wrap @hermetic-only", async ({
+  checkout,
+  hermetic,
+  page,
+  sdk,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  hermetic.override("clientList", {
+    intent_data: { payment_type: "new_mandate" },
+  });
+  await checkout.open({ body: { ...body, setup_future_usage: "off_session" } });
+
+  const checkbox = sdk.paymentElement.getByRole("checkbox", {
+    name: "Select to save card details",
+  });
+  await expect(checkbox).toContainText("for future payments");
+  const mark = checkbox.locator(".checkmark");
+  await expect(mark).toBeVisible();
+  await expect
+    .poll(() =>
+      mark.evaluate((el) => {
+        const { width, height } = el.getBoundingClientRect();
+        return width / height;
+      }),
+    )
+    .toBe(1);
+});
+
 test.describe("Saved cards", () => {
   test.beforeEach(async ({ checkout }) => {
     await checkout.open({ body });
