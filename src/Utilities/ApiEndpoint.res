@@ -44,11 +44,9 @@ let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerM
     customBackendUrl
   } else {
     apiEndPoint := None
-    logger.setLogError(
-      ~value="customBackendUrl must be an https URL without credentials. It is ignored and the default backend is used.",
-      ~eventName=INVALID_FORMAT,
-      ~logType=WARNING,
-    )
+    let message = "customBackendUrl must be an https URL without credentials. It is ignored and the default backend is used."
+    Console.warn(message)
+    logger.setLogError(~value=message, ~eventName=INVALID_FORMAT, ~logType=WARNING)
     ""
   }
 }
