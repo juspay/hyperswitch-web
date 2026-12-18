@@ -32,9 +32,6 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
   }
 }
 
-let getValidEndPointOrDefault = (endpoint, ~publishableKey) =>
-  isValidEndPoint(endpoint) ? endpoint : getApiEndPoint(~publishableKey)
-
 let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) => {
   if customBackendUrl === "" {
     ""
