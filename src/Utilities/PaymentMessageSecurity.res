@@ -64,6 +64,10 @@ let isSecureApiUrl = url =>
   | None => false
   }
 
+let sameOriginPathPattern = %re("/^(\/[A-Za-z0-9._~-]+)+\/?$/")
+
+let isSameOriginPath = path => sameOriginPathPattern->RegExp.test(path)
+
 // Script-executing and local-content schemes are never a payment return destination.
 let blockedReturnProtocols = ["javascript:", "data:", "vbscript:", "blob:", "file:"]
 

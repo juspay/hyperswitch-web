@@ -7,7 +7,8 @@ let apiEndPoint: ref<option<string>> = ref(None)
 let isValidEndPoint = endpoint =>
   endpoint === GlobalVars.backendEndPoint ||
   endpoint === GlobalVars.confirmEndPoint ||
-  PaymentMessageSecurity.isSecureApiUrl(endpoint)
+  PaymentMessageSecurity.isSecureApiUrl(endpoint) ||
+  PaymentMessageSecurity.isSameOriginPath(endpoint)
 
 let setApiEndPoint = endpoint =>
   if isValidEndPoint(endpoint) {
@@ -43,10 +44,8 @@ let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerM
     apiEndPoint := Some(customBackendUrl)
     customBackendUrl
   } else {
-    apiEndPoint := None
-    let message = "customBackendUrl must be an https URL without credentials. It is ignored and the default backend is used."
-    Console.warn(message)
-    logger.setLogError(~value=message, ~eventName=INVALID_FORMAT, ~logType=WARNING)
+    let message = "customBackendUrl must be an https URL (no username or password) or a path starting with /, such as /api."
+    ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
     ""
   }
 }
