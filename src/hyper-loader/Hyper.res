@@ -251,7 +251,7 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
       ->Option.getOr(JSON.Encode.null)
       ->getDictFromJson
       ->getString("customBackendUrl", "")
-      ->ApiEndpoint.applyCustomBackendUrl
+      ->ApiEndpoint.applyCustomBackendUrl(~logger)
 
     {
       () => {

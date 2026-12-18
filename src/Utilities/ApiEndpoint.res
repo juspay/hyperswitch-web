@@ -36,13 +36,22 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
 let getValidEndPointOrDefault = (endpoint, ~publishableKey) =>
   isValidEndPoint(endpoint) ? endpoint : getApiEndPoint(~publishableKey)
 
-let applyCustomBackendUrl = customBackendUrl =>
-  if isValidEndPoint(customBackendUrl) {
+let applyCustomBackendUrl = (customBackendUrl, ~logger) => {
+  if customBackendUrl === "" {
+    ""
+  } else if isValidEndPoint(customBackendUrl) {
     apiEndPoint := Some(customBackendUrl)
     customBackendUrl
   } else {
+    apiEndPoint := None
+    ErrorUtils.manageErrorWarning(
+      SDK_CONNECTOR_WARNING,
+      ~dynamicStr="customBackendUrl must be an https URL without credentials. It is ignored and the default backend is used.",
+      ~logger,
+    )
     ""
   }
+}
 
 // Canonical Hyperswitch-hosted backend by env, independent of any self-hosted
 // ENV_BACKEND_URL. Mirrors the sdkUrl / backendEndPoint host family that the vault iframe

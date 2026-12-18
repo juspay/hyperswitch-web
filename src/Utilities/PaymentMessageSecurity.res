@@ -57,7 +57,10 @@ let loopbackHosts = ["localhost", "127.0.0.1", "[::1]"]
 
 let isSecureApiUrl = url =>
   switch httpUrl(url) {
-  | Some(parsed) => parsed.protocol === "https:" || loopbackHosts->Array.includes(parsed.hostname)
+  | Some(parsed) => {
+      let isLoopback = loopbackHosts->Array.includes(parsed.hostname)
+      parsed.protocol === "https:" || (!GlobalVars.isProd && isLoopback)
+    }
   | None => false
   }
 
