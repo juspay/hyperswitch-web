@@ -5,8 +5,6 @@ let sdkDomainUrl = `${GlobalVars.sdkUrl}${GlobalVars.repoPublicPath}`
 let apiEndPoint: ref<option<string>> = ref(None)
 
 let isValidEndPoint = endpoint =>
-  endpoint === GlobalVars.backendEndPoint ||
-  endpoint === GlobalVars.confirmEndPoint ||
   PaymentMessageSecurity.isSecureApiUrl(endpoint) ||
   PaymentMessageSecurity.isSameOriginPath(endpoint)
 
