@@ -4,9 +4,14 @@ let sdkDomainUrl = `${GlobalVars.sdkUrl}${GlobalVars.repoPublicPath}`
 
 let apiEndPoint: ref<option<string>> = ref(None)
 
-let setApiEndPoint = str => {
-  apiEndPoint := Some(str)
-}
+let isValidEndPoint = endpoint =>
+  PaymentMessageSecurity.isSecureApiUrl(endpoint) ||
+  PaymentMessageSecurity.isSameOriginPath(endpoint)
+
+let setApiEndPoint = endpoint =>
+  if isValidEndPoint(endpoint) {
+    apiEndPoint := Some(endpoint)
+  }
 
 let getFullscreenIframeUrl = (~sdkDomain=sdkDomainUrl, ~fullscreenType) => {
   let fullscreenType = fullscreenType === "" ? "fullscreen" : fullscreenType
@@ -24,6 +29,19 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
   | None =>
     let backendEndPoint = isConfirmCall ? GlobalVars.confirmEndPoint : GlobalVars.backendEndPoint
     GlobalVars.isProd && testMode ? "https://beta.hyperswitch.io/api" : backendEndPoint
+  }
+}
+
+let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) => {
+  if customBackendUrl === "" {
+    ""
+  } else if isValidEndPoint(customBackendUrl) {
+    apiEndPoint := Some(customBackendUrl)
+    customBackendUrl
+  } else {
+    let message = "customBackendUrl must be an https URL (no username or password) or a path starting with /, such as /api."
+    ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
+    ""
   }
 }
 
