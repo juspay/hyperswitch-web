@@ -29,14 +29,6 @@ let decodeJsonTocountryStateData = jsonData => {
   }
 }
 
-let getNormalizedLocale = locale => {
-  switch locale {
-  | "auto" => Window.Navigator.language
-  | "" => "en"
-  | _ => locale
-  }
-}
-
 let fetchCountryStateFromS3 = endpoint => {
   open Promise
 
