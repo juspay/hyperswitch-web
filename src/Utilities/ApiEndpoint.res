@@ -36,7 +36,7 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
 let getValidEndPointOrDefault = (endpoint, ~publishableKey) =>
   isValidEndPoint(endpoint) ? endpoint : getApiEndPoint(~publishableKey)
 
-let applyCustomBackendUrl = (customBackendUrl, ~logger) => {
+let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) => {
   if customBackendUrl === "" {
     ""
   } else if isValidEndPoint(customBackendUrl) {
@@ -44,10 +44,10 @@ let applyCustomBackendUrl = (customBackendUrl, ~logger) => {
     customBackendUrl
   } else {
     apiEndPoint := None
-    ErrorUtils.manageErrorWarning(
-      SDK_CONNECTOR_WARNING,
-      ~dynamicStr="customBackendUrl must be an https URL without credentials. It is ignored and the default backend is used.",
-      ~logger,
+    logger.setLogError(
+      ~value="customBackendUrl must be an https URL without credentials. It is ignored and the default backend is used.",
+      ~eventName=INVALID_FORMAT,
+      ~logType=WARNING,
     )
     ""
   }
