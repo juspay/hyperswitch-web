@@ -220,7 +220,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
       let resolvedLocale = requestedLocale === "auto" ? Window.Navigator.language : requestedLocale
       let localeString = await CardTheme.getLocaleObject(requestedLocale)
       let constantString = await CardTheme.getConstantStringsObject()
-      let _ = await S3Utils.initializeCountryData(~locale=resolvedLocale, ~logger)
+      let _ = await S3Utils.initializeCountryData(~logger)
       setConfig(_ => {
         config: {
           appearance,

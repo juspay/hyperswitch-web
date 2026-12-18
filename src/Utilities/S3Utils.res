@@ -29,14 +29,6 @@ let decodeJsonTocountryStateData = jsonData => {
   }
 }
 
-let getNormalizedLocale = locale => {
-  switch locale {
-  | "auto" => Window.Navigator.language
-  | "" => "en"
-  | _ => locale
-  }
-}
-
 let fetchCountryStateFromS3 = endpoint => {
   open Promise
 
@@ -56,54 +48,39 @@ let fetchCountryStateFromS3 = endpoint => {
 
 let getBaseUrl = GlobalVars.isLocal ? "" : GlobalVars.sdkUrl
 
-let getCountryStateData = async (
-  ~locale="en",
-  ~logger=HyperLogger.make(~source=Elements(Payment)),
-) => {
-  let normalizedLocale = getNormalizedLocale(locale)
-  let timestamp = Date.now()->Float.toString
-  let endpoint = `${getBaseUrl}/assets/v1/jsons/location/${normalizedLocale}?v=${timestamp}`
-
+let getCountryStateData = async (~logger=HyperLogger.make(~source=Elements(Payment))) => {
   try {
-    await fetchCountryStateFromS3(endpoint)
+    await fetchCountryStateFromS3(`${getBaseUrl}/assets/v1/jsons/location/en`)
   } catch {
-  | _ =>
-    try {
-      await fetchCountryStateFromS3(`${getBaseUrl}/assets/v1/jsons/location/en?v=${timestamp}`)
-    } catch {
-    | _ => {
-        logger.setLogError(
-          ~value="Failed to fetch country state data",
-          ~eventName=S3_API,
-          ~logType=ERROR,
-          ~logCategory=USER_ERROR,
-        )
+  | _ => {
+      logger.setLogError(
+        ~value="Failed to fetch country state data",
+        ~eventName=S3_API,
+        ~logType=ERROR,
+        ~logCategory=USER_ERROR,
+      )
 
-        let fallbackCountries = country
-        try {
-          let fallbackStates = await Utils.importStates("./../States.json")
-          {
-            countries: fallbackCountries,
-            states: fallbackStates.states,
-          }
-        } catch {
-        | _ => {
-            countries: fallbackCountries,
-            states: JSON.Encode.null,
-          }
+      let fallbackCountries = country
+      try {
+        let fallbackStates = await Utils.importStates("./../States.json")
+        {
+          countries: fallbackCountries,
+          states: fallbackStates.states,
+        }
+      } catch {
+      | _ => {
+          countries: fallbackCountries,
+          states: JSON.Encode.null,
         }
       }
     }
   }
 }
 
-let initializeCountryData = async (
-  ~locale="en",
-  ~logger=HyperLogger.make(~source=Elements(Payment)),
-) => {
+let initializeCountryData = async (~logger=HyperLogger.make(~source=Elements(Payment))) => {
   try {
     open CountryStateDataRefs
-    let data = await getCountryStateData(~locale, ~logger)
+    let data = await getCountryStateData(~logger)
     countryDataRef.contents = data.countries
     stateDataRef.contents = data.states
     data
