@@ -32,6 +32,7 @@ type redirectUrl = {
   searchParams: queryParams,
 }
 @new external parseUrl: string => redirectUrl = "URL"
+@new external parseUrlWithBase: (string, string) => redirectUrl = "URL"
 
 let httpUrl = url => {
   try {
@@ -65,6 +66,14 @@ let returnDestinationUrl = url => {
   | _ => None
   }
 }
+
+let isSafeNavigationUrl = (url, ~base) =>
+  try {
+    let parsed = parseUrlWithBase(url, base)
+    !(blockedReturnProtocols->Array.includes(parsed.protocol))
+  } catch {
+  | _ => false
+  }
 
 // Confirmation adds status/payment query parameters, but must not change the
 // merchant's configured destination or introduce an executable URL scheme.
