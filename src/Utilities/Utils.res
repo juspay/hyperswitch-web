@@ -67,6 +67,9 @@ let messageParentWindow = (~targetOrigin=?, messageArr) => {
   | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
   | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
   | None if isMountAnnouncement(messageArr) =>
+    // Safe use of "*": only a single mount flag set to true reaches here, with no payment data.
+    // The parent waits for it before it sends its origin, so no concrete origin exists yet.
+    // All other messages are queued until the parent origin is pinned.
     iframeParent->messageWindow(~targetOrigin="*", messageArr)
   | None =>
     if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
