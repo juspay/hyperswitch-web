@@ -33,6 +33,7 @@ type redirectUrl = {
   searchParams: queryParams,
 }
 @new external parseUrl: string => redirectUrl = "URL"
+@new external parseUrlWithBase: (string, string) => redirectUrl = "URL"
 
 let httpUrl = url => {
   try {
@@ -64,9 +65,19 @@ let isSecureApiUrl = url =>
   | None => false
   }
 
-let sameOriginPathPattern = %re("/^(\/[A-Za-z0-9._~-]+)+\/?$/")
+// API calls are built as `${endpoint}/...`, so check the value with a path appended.
+// Browsers read "https:..." as a path on https pages but as a full URL on http pages,
+// so check against both kinds of page.
+let placeholderOrigins = ["https://placeholder.invalid", "http://placeholder.invalid"]
 
-let isSameOriginPath = path => sameOriginPathPattern->RegExp.test(path)
+let isSameOriginPath = path =>
+  placeholderOrigins->Array.every(origin =>
+    try {
+      parseUrlWithBase(`${path}/payments`, origin).origin === origin
+    } catch {
+    | _ => false
+    }
+  )
 
 // Script-executing and local-content schemes are never a payment return destination.
 let blockedReturnProtocols = ["javascript:", "data:", "vbscript:", "blob:", "file:"]

@@ -39,7 +39,7 @@ let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerM
     apiEndPoint := Some(customBackendUrl)
     customBackendUrl
   } else {
-    let message = "customBackendUrl must be an https URL (no username or password) or a path starting with /, such as /api."
+    let message = "customBackendUrl must be an https URL (no username or password) or a relative path on the same site, such as /api."
     ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
     ""
   }
