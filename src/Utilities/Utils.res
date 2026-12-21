@@ -27,65 +27,111 @@ open ErrorUtils
 
 let getJsonFromArrayOfJson = arr => arr->Dict.fromArray->JSON.Encode.object
 
-let messageWindow = (window, ~targetOrigin="*", messageArr) => {
+let messageWindow = (window, ~targetOrigin, messageArr) => {
   window->postMessage(messageArr->getJsonFromArrayOfJson, targetOrigin)
 }
 
-let messageTopWindow = (~targetOrigin="*", messageArr) => {
+let messageTopWindow = (~targetOrigin, messageArr) => {
   topParent->messageWindow(~targetOrigin, messageArr)
 }
 
-let messageParentWindow = (~targetOrigin="*", messageArr) => {
-  iframeParent->messageWindow(~targetOrigin, messageArr)
+let pinnedParentOrigin: ref<option<string>> = ref(None)
+
+let pendingParentMessages: ref<array<array<(string, JSON.t)>>> = ref([])
+let maxPendingParentMessages = 100
+
+let preHandshakeKeys = [
+  "iframeMounted",
+  "iframeMountedCallback",
+  "driverMounted",
+  "preMountLoaderIframeMountedCallback",
+  "preMountLoaderIframeUnMount",
+  "applePayMounted",
+  "componentName",
+]
+
+let isPreHandshakeMessage = messageArr =>
+  messageArr->Array.length > 0 &&
+    messageArr->Array.every(((key, _)) => preHandshakeKeys->Array.includes(key))
+
+let pinParentOrigin = origin =>
+  if (
+    pinnedParentOrigin.contents->Option.isNone && PaymentMessageSecurity.isConcreteOrigin(origin)
+  ) {
+    pinnedParentOrigin := Some(origin)
+    let pending = pendingParentMessages.contents
+    pendingParentMessages := []
+    pending->Array.forEach(messageArr =>
+      iframeParent->messageWindow(~targetOrigin=origin, messageArr)
+    )
+  }
+
+let messageParentWindow = (~targetOrigin=?, messageArr) => {
+  let explicitOrigin = targetOrigin->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
+  switch explicitOrigin->Option.orElse(pinnedParentOrigin.contents) {
+  | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
+  | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
+  | None if isPreHandshakeMessage(messageArr) =>
+    iframeParent->messageWindow(~targetOrigin="*", messageArr)
+  | None =>
+    if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
+      pendingParentMessages.contents->Array.shift->ignore
+      Console.warn("Parent origin not established: dropped the oldest queued message")
+    }
+    pendingParentMessages.contents->Array.push(messageArr)
+  }
 }
 
-let messageCurrentWindow = (~targetOrigin="*", messageArr) => {
-  window->messageWindow(~targetOrigin, messageArr)
+let messageCurrentWindow = messageArr => {
+  window->messageWindow(~targetOrigin="/", messageArr)
 }
 
-let handleOnFocusPostMessage = (~iframeId, ~elementType, ~targetOrigin="*") => {
+let handleOnFocusPostMessage = (~iframeId, ~elementType, ~targetOrigin=?) => {
   messageParentWindow(
     [
       ("focus", true->JSON.Encode.bool),
       ("elementType", elementType->JSON.Encode.string),
       ("iframeId", iframeId->JSON.Encode.string),
     ],
-    ~targetOrigin,
+    ~targetOrigin?,
   )
 }
 
-let handleOnPaymentCompleteMessage = (~paymentId="", ~targetOrigin="*") => {
+let handleOnPaymentCompleteMessage = (~paymentId="", ~targetOrigin=?) => {
   let message = [("paymentComplete", true->JSON.Encode.bool)]
   if paymentId !== "" {
     message->Array.push(("paymentId", paymentId->JSON.Encode.string))
   }
-  messageParentWindow(message, ~targetOrigin)
+  messageParentWindow(message, ~targetOrigin?)
 }
 
-let handleOnBlurPostMessage = (~iframeId, ~elementType, ~targetOrigin="*") => {
+let handleOnBlurPostMessage = (~iframeId, ~elementType, ~targetOrigin=?) => {
   messageParentWindow(
     [
       ("blur", true->JSON.Encode.bool),
       ("elementType", elementType->JSON.Encode.string),
       ("iframeId", iframeId->JSON.Encode.string),
     ],
-    ~targetOrigin,
+    ~targetOrigin?,
   )
 }
 
-let handleOnClickPostMessage = (~targetOrigin="*", ev) => {
+let handleOnClickPostMessage = (~targetOrigin=?, ev) => {
   messageParentWindow(
     [("clickTriggered", true->JSON.Encode.bool), ("event", ev->JSON.stringify->JSON.Encode.string)],
-    ~targetOrigin,
+    ~targetOrigin?,
   )
 }
-let handleOnConfirmPostMessage = (~targetOrigin="*", ~isOneClick=false) => {
+let handleOnConfirmPostMessage = (~targetOrigin=?, ~isOneClick=false) => {
   let message = isOneClick ? "oneClickConfirmTriggered" : "confirmTriggered"
-  messageParentWindow([(message, true->JSON.Encode.bool)], ~targetOrigin)
+  messageParentWindow([(message, true->JSON.Encode.bool)], ~targetOrigin?)
 }
 
-let handleBeforeRedirectPostMessage = (~targetOrigin="*") => {
-  messageTopWindow([("disableBeforeUnloadEventListener", true->JSON.Encode.bool)], ~targetOrigin)
+let handleBeforeRedirectPostMessage = () => {
+  messageTopWindow(
+    [("disableBeforeUnloadEventListener", true->JSON.Encode.bool)],
+    ~targetOrigin=pinnedParentOrigin.contents->Option.getOr("/"),
+  )
 }
 
 let getOptionString = (dict, key) => {
@@ -389,16 +435,16 @@ let postFailedSubmitResponse = (~errortype, ~message) => {
   ])
 }
 
-let postFailedSubmitResponseTop = (~errortype, ~message) => {
+let postFailedSubmitResponseTop = (~errortype, ~message, ~targetOrigin) => {
   let errorDict =
     [
       ("type", errortype->JSON.Encode.string),
       ("message", message->JSON.Encode.string),
     ]->Dict.fromArray
-  messageTopWindow([
-    ("submitSuccessful", false->JSON.Encode.bool),
-    ("error", errorDict->JSON.Encode.object),
-  ])
+  messageTopWindow(
+    [("submitSuccessful", false->JSON.Encode.bool), ("error", errorDict->JSON.Encode.object)],
+    ~targetOrigin,
+  )
 }
 
 let postSubmitResponse = (~jsonData, ~url) => {

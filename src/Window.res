@@ -210,19 +210,15 @@ module Element = {
 }
 
 /* Helper Functions */
-let sendPostMessage = (element, message) => {
-  element->postMessage(message->JSON.Encode.object->JSON.stringify, GlobalVars.targetOrigin)
+let sendPostMessage = (element, message, ~targetOrigin) => {
+  element->postMessage(message->JSON.Encode.object->JSON.stringify, targetOrigin)
 }
 
-let sendPostMessageJSON = (element, message) => {
-  element->postMessageJSON(message, GlobalVars.targetOrigin)
+let sendPostMessageJSON = (element, message, ~targetOrigin) => {
+  element->postMessageJSON(message, targetOrigin)
 }
 
-let iframePostMessage = (
-  iframeRef: nullable<Dom.element>,
-  message,
-  ~targetOrigin=GlobalVars.targetOrigin,
-) => {
+let iframePostMessage = (iframeRef: nullable<Dom.element>, message, ~targetOrigin) => {
   switch iframeRef->Nullable.toOption {
   | Some(ref) =>
     try {

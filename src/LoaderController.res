@@ -349,6 +349,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
         if dict->getDictIsSome("paymentElementCreate") {
           // Pin the browser-provided origin of the direct host, never a payload's wildcard.
           parentOriginRef.current = Some(ev.origin)
+          Utils.pinParentOrigin(ev.origin)
           dict->Dict.set("parentURL", ev.origin->JSON.Encode.string)
           setKeys(prev => {...prev, parentURL: ev.origin})
 

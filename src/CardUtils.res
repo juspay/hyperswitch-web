@@ -797,8 +797,8 @@ let getCardBrandInvalidError = (~cardBrand, ~localeString: LocaleStringTypes.loc
   }
 }
 
-let emitExpiryDate = (~targetOrigin="*", formattedExpiry) =>
-  Utils.messageParentWindow([("expiryDate", formattedExpiry->JSON.Encode.string)], ~targetOrigin)
+let emitExpiryDate = (~targetOrigin=?, formattedExpiry) =>
+  Utils.messageParentWindow([("expiryDate", formattedExpiry->JSON.Encode.string)], ~targetOrigin?)
 
 let emitIsFormReadyForSubmission = isFormReadyForSubmission =>
   Utils.messageParentWindow([

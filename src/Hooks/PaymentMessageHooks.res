@@ -14,6 +14,7 @@ let useParentMessageCheck = (~isInitialization) => {
         let dict = ev.data->Utils.safeParse->Utils.getDictFromJson
         if isInitialization(dict) {
           origin.current = Some(ev.origin)
+          Utils.pinParentOrigin(ev.origin)
           true
         } else {
           false

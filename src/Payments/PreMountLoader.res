@@ -25,6 +25,7 @@ let useMessageHandler = getMessageHandler => {
         | Some(expected) => ev.origin === expected
         | None =>
           parentOrigin := Some(ev.origin)
+          Utils.pinParentOrigin(ev.origin)
           true
         }
       }
@@ -35,7 +36,7 @@ let useMessageHandler = getMessageHandler => {
       }
     }
     let sendLifecycleMessage = message => {
-      Utils.messageParentWindow(message, ~targetOrigin=parentOrigin.contents->Option.getOr("*"))
+      Utils.messageParentWindow(message, ~targetOrigin=?parentOrigin.contents)
     }
 
     let setupMessageListener = _ => {
