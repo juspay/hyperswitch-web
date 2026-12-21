@@ -1,5 +1,6 @@
 import type { Frame, Page } from "@playwright/test";
 import { test, expect, paymentBody, SDK_URL } from "../../fixtures";
+import { mountAnnouncementKeys } from "../../../src/Utilities/PaymentMessageSecurity.bs.js";
 
 type SentMessage = { targetOrigin: string; keys: string[]; type?: unknown };
 
@@ -11,15 +12,7 @@ declare global {
 
 const sdkOrigin = new URL(SDK_URL).origin;
 
-const mountAnnouncementKeys = [
-  "iframeMounted",
-  "iframeMountedCallback",
-  "driverMounted",
-  "preMountLoaderIframeMountedCallback",
-  "preMountLoaderIframeUnMount",
-  "applePayMounted",
-  "componentName",
-];
+const queuedAtMountKey = "applePayMounted";
 
 // The dev build of HyperLoader includes webpack's dev-server client, which
 // posts its own status messages to "*" on the merchant page.
@@ -27,8 +20,8 @@ const isDevServerMessage = (message: SentMessage) =>
   typeof message.type === "string" && message.type.startsWith("webpack");
 
 const isMountAnnouncement = (message: SentMessage) =>
-  message.keys.length > 0 &&
-  message.keys.every((key) => mountAnnouncementKeys.includes(key));
+  message.keys.length === 1 &&
+  (mountAnnouncementKeys as string[]).includes(message.keys[0]);
 
 // The merchant page shares the SDK origin, so SDK frames call this page's own
 // postMessage and the test can see the target origin of every message.
@@ -45,14 +38,18 @@ async function initializeSdkFrame(merchant: Frame, selector: string) {
   );
 }
 
-async function expectDataSentToMerchantOrigin(merchant: Frame) {
+async function expectQueuedMessageFlushedToMerchantOrigin(merchant: Frame) {
   await expect
     .poll(async () =>
-      (await sentMessages(merchant)).some(
-        (m) => m.targetOrigin === sdkOrigin && !isMountAnnouncement(m),
+      (await sentMessages(merchant)).some((m) =>
+        m.keys.includes(queuedAtMountKey),
       ),
     )
     .toBe(true);
+  const flushed = (await sentMessages(merchant)).filter((m) =>
+    m.keys.includes(queuedAtMountKey),
+  );
+  expect(flushed.map((m) => m.targetOrigin)).toEqual([sdkOrigin]);
 }
 
 async function waitForMessage(merchant: Frame, key: string) {
@@ -176,7 +173,7 @@ test.describe("Payment message target origin @hermetic-only", () => {
     await waitForMessage(merchant, "preMountLoaderIframeMountedCallback");
 
     await initializeSdkFrame(merchant, `#orca-payment-element-iframeRef-${id}`);
-    await expectDataSentToMerchantOrigin(merchant);
+    await expectQueuedMessageFlushedToMerchantOrigin(merchant);
     expectNoDataSentToWildcard(await sentMessages(merchant));
   });
 
@@ -197,9 +194,12 @@ test.describe("Payment message target origin @hermetic-only", () => {
     const beforeInit = await sentMessages(merchant);
     expectNoDataSentToWildcard(beforeInit);
     expect(beforeInit.some((m) => m.targetOrigin === sdkOrigin)).toBe(false);
+    expect(beforeInit.some((m) => m.keys.includes(queuedAtMountKey))).toBe(
+      false,
+    );
 
     await initializeSdkFrame(merchant, "#uninitialized-sdk");
-    await expectDataSentToMerchantOrigin(merchant);
+    await expectQueuedMessageFlushedToMerchantOrigin(merchant);
     expectNoDataSentToWildcard(await sentMessages(merchant));
   });
 });

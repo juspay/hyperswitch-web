@@ -39,20 +39,7 @@ let pinnedParentOrigin: ref<option<string>> = ref(None)
 
 let pendingParentMessages: ref<array<array<(string, JSON.t)>>> = ref([])
 let maxPendingParentMessages = 100
-
-let preHandshakeKeys = [
-  "iframeMounted",
-  "iframeMountedCallback",
-  "driverMounted",
-  "preMountLoaderIframeMountedCallback",
-  "preMountLoaderIframeUnMount",
-  "applePayMounted",
-  "componentName",
-]
-
-let isPreHandshakeMessage = messageArr =>
-  messageArr->Array.length > 0 &&
-    messageArr->Array.every(((key, _)) => preHandshakeKeys->Array.includes(key))
+let hasWarnedPendingOverflow = ref(false)
 
 let pinParentOrigin = origin =>
   if (
@@ -66,17 +53,28 @@ let pinParentOrigin = origin =>
     )
   }
 
+let isMountAnnouncement = messageArr =>
+  switch messageArr {
+  | [(key, value)] =>
+    PaymentMessageSecurity.mountAnnouncementKeys->Array.includes(key) &&
+      value->JSON.Decode.bool === Some(true)
+  | _ => false
+  }
+
 let messageParentWindow = (~targetOrigin=?, messageArr) => {
   let explicitOrigin = targetOrigin->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
   switch explicitOrigin->Option.orElse(pinnedParentOrigin.contents) {
   | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
   | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
-  | None if isPreHandshakeMessage(messageArr) =>
+  | None if isMountAnnouncement(messageArr) =>
     iframeParent->messageWindow(~targetOrigin="*", messageArr)
   | None =>
     if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
       pendingParentMessages.contents->Array.shift->ignore
-      Console.warn("Parent origin not established: dropped the oldest queued message")
+      if !hasWarnedPendingOverflow.contents {
+        hasWarnedPendingOverflow := true
+        Console.warn("Parent origin not established: dropping the oldest queued messages")
+      }
     }
     pendingParentMessages.contents->Array.push(messageArr)
   }
@@ -127,6 +125,7 @@ let handleOnConfirmPostMessage = (~targetOrigin=?, ~isOneClick=false) => {
   messageParentWindow([(message, true->JSON.Encode.bool)], ~targetOrigin?)
 }
 
+// The top window shares the parent's origin, as it only accepts this from its own SDK frames.
 let handleBeforeRedirectPostMessage = () => {
   messageTopWindow(
     [("disableBeforeUnloadEventListener", true->JSON.Encode.bool)],
