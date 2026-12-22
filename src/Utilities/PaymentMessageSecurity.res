@@ -32,7 +32,7 @@ type redirectUrl = {
   hash: string,
   searchParams: queryParams,
 }
-@new external parseUrl: (string, ~base: string=?) => redirectUrl = "URL"
+@new external parseUrl: string => redirectUrl = "URL"
 
 let httpUrl = url => {
   try {

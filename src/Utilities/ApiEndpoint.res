@@ -6,23 +6,11 @@ let apiEndPoint: ref<option<string>> = ref(None)
 
 let loopbackHosts = ["localhost", "127.0.0.1", "[::1]"]
 
-let isAllowedAbsoluteApiUrl = url =>
-  PaymentMessageSecurity.httpUrl(url)->Option.mapOr(false, parsed =>
+let isValidEndPoint = endpoint =>
+  PaymentMessageSecurity.httpUrl(endpoint)->Option.mapOr(false, parsed =>
     parsed.protocol === "https:" ||
       (!GlobalVars.isProd && loopbackHosts->Array.includes(parsed.hostname))
   )
-
-let isRelativeSameSiteEndpoint = endpoint => {
-  let origin = Window.Location.origin
-  try {
-    PaymentMessageSecurity.parseUrl(`${endpoint}/payments`, ~base=origin).origin === origin
-  } catch {
-  | _ => false
-  }
-}
-
-let isValidEndPoint = endpoint =>
-  endpoint !== "" && (isAllowedAbsoluteApiUrl(endpoint) || isRelativeSameSiteEndpoint(endpoint))
 
 let setApiEndPoint = endpoint =>
   if isValidEndPoint(endpoint) {
