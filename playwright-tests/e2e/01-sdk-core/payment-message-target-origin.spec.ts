@@ -80,7 +80,12 @@ async function openMerchantOnSdkOrigin(page: Page, id: string): Promise<Frame> {
     .poll(() => page.frames().some((frame) => frame.url() === url))
     .toBe(true);
   const merchant = page.frames().find((frame) => frame.url() === url)!;
-  await merchant.evaluate(() => {
+  await recordSentMessages(merchant);
+  return merchant;
+}
+
+async function recordSentMessages(frame: Frame) {
+  await frame.evaluate(() => {
     window.sentMessages = [];
     const original = window.postMessage.bind(window);
     window.postMessage = ((
@@ -110,7 +115,39 @@ async function openMerchantOnSdkOrigin(page: Page, id: string): Promise<Frame> {
         : original(message, options);
     }) as typeof window.postMessage;
   });
-  return merchant;
+}
+
+// Runs the real HyperLoader in the frame and mounts a payment element.
+async function mountPaymentElement(
+  merchant: Frame,
+  id: string,
+  clientSecret: string,
+  publishableKey: string,
+) {
+  const loader = await merchant.page().request.get(`${SDK_URL}/HyperLoader.js`);
+  expect(loader.ok()).toBe(true);
+  await merchant.addScriptTag({ content: await loader.text() });
+  await merchant.evaluate(
+    ({ id, clientSecret, publishableKey }) => {
+      const hyper = (
+        window as unknown as {
+          Hyper: (
+            key: string,
+            options: object,
+          ) => {
+            elements(options: object): {
+              create(type: string): { mount(selector: string): void };
+            };
+          };
+        }
+      ).Hyper;
+      hyper(publishableKey, { isPreloadEnabled: false })
+        .elements({ clientSecret })
+        .create("payment")
+        .mount(`#${id}`);
+    },
+    { id, clientSecret, publishableKey },
+  );
 }
 
 const sentMessages = (merchant: Frame) =>
@@ -148,33 +185,11 @@ test.describe("Payment message target origin @hermetic-only", () => {
     });
     const id = "target-origin-payment";
     const merchant = await openMerchantOnSdkOrigin(page, id);
-    const loader = await page.request.get(`${SDK_URL}/HyperLoader.js`);
-    expect(loader.ok()).toBe(true);
-    await merchant.addScriptTag({ content: await loader.text() });
-    await merchant.evaluate(
-      ({ id, clientSecret, publishableKey }) => {
-        const hyper = (
-          window as unknown as {
-            Hyper: (
-              key: string,
-              options: object,
-            ) => {
-              elements(options: object): {
-                create(type: string): { mount(selector: string): void };
-              };
-            };
-          }
-        ).Hyper;
-        hyper(publishableKey, { isPreloadEnabled: false })
-          .elements({ clientSecret })
-          .create("payment")
-          .mount(`#${id}`);
-      },
-      {
-        id,
-        clientSecret: intent.clientSecret,
-        publishableKey: credentials.publishableKey,
-      },
+    await mountPaymentElement(
+      merchant,
+      id,
+      intent.clientSecret,
+      credentials.publishableKey,
     );
     await waitForMessage(merchant, "iframeMounted");
     await waitForMessage(merchant, "preMountLoaderIframeMountedCallback");
@@ -242,6 +257,52 @@ test.describe("Payment message target origin @hermetic-only", () => {
       isMountAnnouncement,
     );
     expect(mountFlags.map((m) => m.targetOrigin)).toEqual([sdkOrigin]);
+    expectNothingSentToWildcard(await sentMessages(merchant));
+  });
+
+  // location.origin is "null" in a srcdoc frame, but the frame keeps its
+  // parent's origin, so the loader must send that origin.
+  test("the loader works from a srcdoc frame", async ({
+    checkout,
+    page,
+    credentials,
+  }) => {
+    const intent = await checkout.open({
+      body: paymentBody(),
+      waitForReady: true,
+    });
+    const id = "target-origin-srcdoc";
+    const host = await openMerchantOnSdkOrigin(
+      page,
+      "target-origin-srcdoc-host",
+    );
+    await host.evaluate((id) => {
+      const frame = document.createElement("iframe");
+      frame.srcdoc = `<body><div id="${id}"></div></body>`;
+      document.body.appendChild(frame);
+    }, id);
+    await expect
+      .poll(() => host.childFrames().some((f) => f.url() === "about:srcdoc"))
+      .toBe(true);
+    const merchant = host
+      .childFrames()
+      .find((f) => f.url() === "about:srcdoc")!;
+    await merchant.waitForSelector(`#${id}`, { state: "attached" });
+    await recordSentMessages(merchant);
+    await mountPaymentElement(
+      merchant,
+      id,
+      intent.clientSecret,
+      credentials.publishableKey,
+    );
+
+    await waitForMessage(merchant, "iframeMounted");
+    const mountFlags = (await sentMessages(merchant)).filter(
+      isMountAnnouncement,
+    );
+    expect(new Set(mountFlags.map((m) => m.targetOrigin))).toEqual(
+      new Set([sdkOrigin]),
+    );
     expectNothingSentToWildcard(await sentMessages(merchant));
   });
 });

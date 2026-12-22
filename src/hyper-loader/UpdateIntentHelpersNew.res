@@ -155,7 +155,7 @@ let forwardPromiseToIframes = (iframes, promise, key) => {
 let mountPreMountLoaderFrame = (~selectorString, ~queryParams, ~title=?) => {
   let url = URLModule.makeUrl(`${ApiEndpoint.sdkDomainUrl}/index.html`)
   queryParams->Array.forEach(((key, value)) => url.searchParams.set(key, value))
-  url.searchParams.set("parentOrigin", Window.Location.origin)
+  url.searchParams.set("parentOrigin", Window.selfOrigin)
 
   let wrapper = Window.createElement("div")
   wrapper->Window.setAttribute("id", `orca-element-${selectorString}`)

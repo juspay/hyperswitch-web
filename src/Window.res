@@ -161,6 +161,8 @@ module Location = {
   external documentHref: document => string = "href"
 }
 
+@val @scope("self") external selfOrigin: string = "origin"
+
 module Top = {
   module Location = {
     @val @scope(("window", "top", "location"))
@@ -265,5 +267,7 @@ let getRootHostName = () =>
 type mutationObserver
 type mutationObserverOptions = {childList: bool, subtree: bool}
 @new external makeMutationObserver: (unit => unit) => mutationObserver = "MutationObserver"
-@send external observeMutations: (mutationObserver, Dom.element, mutationObserverOptions) => unit = "observe"
+@send
+external observeMutations: (mutationObserver, Dom.element, mutationObserverOptions) => unit =
+  "observe"
 @send external disconnectMutations: mutationObserver => unit = "disconnect"
