@@ -22,7 +22,8 @@ let create = (
   let src =
     `${sdkDomain}/index.html?componentName=cardFormCoordinator` ++
     `&surfaceFamily=${surfaceFamily}` ++
-    `&groupId=${groupId}`
+    `&groupId=${groupId}` ++
+    `&parentOrigin=${encodeURIComponent(Window.Location.origin)}`
   let iframe = Window.createElement("iframe")
   iframe->Window.setAttribute("id", `orca-coordinator-${localSelectorString}`)
   iframe->Window.setAttribute("src", src)

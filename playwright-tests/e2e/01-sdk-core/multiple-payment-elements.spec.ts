@@ -224,7 +224,7 @@ test.describe("Independent PaymentElements @hermetic-only", () => {
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     let requested = false;
-    await page.route("**/index.html?componentName=payment", async route => {
+    await page.route("**/index.html?componentName=payment&*", async route => {
       requested = true;
       await held;
       await route.continue();

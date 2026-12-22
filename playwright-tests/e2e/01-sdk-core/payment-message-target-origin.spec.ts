@@ -23,6 +23,8 @@ const isMountAnnouncement = (message: SentMessage) =>
   message.keys.length === 1 &&
   (mountAnnouncementKeys as string[]).includes(message.keys[0]);
 
+const sdkFrameUrl = (query: string) => `${SDK_URL}/index.html?${query}`;
+
 // The merchant page shares the SDK origin, so SDK frames call this page's own
 // postMessage and the test can see the target origin of every message.
 async function initializeSdkFrame(merchant: Frame, selector: string) {
@@ -114,15 +116,20 @@ async function openMerchantOnSdkOrigin(page: Page, id: string): Promise<Frame> {
 const sentMessages = (merchant: Frame) =>
   merchant.evaluate(() => window.sentMessages);
 
-function expectNoDataSentToWildcard(messages: SentMessage[]) {
-  for (const message of messages.filter(
+function expectNothingSentToWildcard(messages: SentMessage[]) {
+  const wildcard = messages.filter(
     (m) => m.targetOrigin === "*" && !isDevServerMessage(m),
-  )) {
-    expect(
-      isMountAnnouncement(message),
-      `sent to "*": ${message.keys.join(", ")}`,
-    ).toBe(true);
-  }
+  );
+  expect(wildcard.map((m) => m.keys.join(", "))).toEqual([]);
+}
+
+async function mountUninitializedSdkFrame(merchant: Frame, src: string) {
+  await merchant.evaluate((src) => {
+    const frame = document.createElement("iframe");
+    frame.id = "uninitialized-sdk";
+    frame.src = src;
+    document.body.appendChild(frame);
+  }, src);
 }
 
 test.describe("Payment message target origin @hermetic-only", () => {
@@ -130,7 +137,7 @@ test.describe("Payment message target origin @hermetic-only", () => {
     await page.unrouteAll({ behavior: "wait" });
   });
 
-  test('SDK frames mounted by the loader send no data to "*"', async ({
+  test('SDK frames mounted by the loader send nothing to "*"', async ({
     checkout,
     page,
     credentials,
@@ -171,10 +178,16 @@ test.describe("Payment message target origin @hermetic-only", () => {
     );
     await waitForMessage(merchant, "iframeMounted");
     await waitForMessage(merchant, "preMountLoaderIframeMountedCallback");
+    const mountFlags = (await sentMessages(merchant)).filter(
+      isMountAnnouncement,
+    );
+    expect(new Set(mountFlags.map((m) => m.targetOrigin))).toEqual(
+      new Set([sdkOrigin]),
+    );
 
     await initializeSdkFrame(merchant, `#orca-payment-element-iframeRef-${id}`);
     await expectQueuedMessageFlushedToMerchantOrigin(merchant);
-    expectNoDataSentToWildcard(await sentMessages(merchant));
+    expectNothingSentToWildcard(await sentMessages(merchant));
   });
 
   test("an uninitialized SDK frame holds data until the parent initializes it", async ({
@@ -183,23 +196,52 @@ test.describe("Payment message target origin @hermetic-only", () => {
   }) => {
     await checkout.open({ body: paymentBody(), waitForReady: true });
     const merchant = await openMerchantOnSdkOrigin(page, "target-origin-host");
-    await merchant.evaluate((sdkUrl) => {
-      const frame = document.createElement("iframe");
-      frame.id = "uninitialized-sdk";
-      frame.src = `${sdkUrl}/index.html?componentName=payment`;
-      document.body.appendChild(frame);
-    }, SDK_URL);
+    await mountUninitializedSdkFrame(
+      merchant,
+      sdkFrameUrl(
+        `componentName=payment&parentOrigin=${encodeURIComponent(sdkOrigin)}`,
+      ),
+    );
     await waitForMessage(merchant, "iframeMounted");
 
     const beforeInit = await sentMessages(merchant);
-    expectNoDataSentToWildcard(beforeInit);
-    expect(beforeInit.some((m) => m.targetOrigin === sdkOrigin)).toBe(false);
-    expect(beforeInit.some((m) => m.keys.includes(queuedAtMountKey))).toBe(
-      false,
-    );
+    expectNothingSentToWildcard(beforeInit);
+    expect(
+      beforeInit.filter(
+        (m) => !isDevServerMessage(m) && !isMountAnnouncement(m),
+      ),
+    ).toEqual([]);
 
     await initializeSdkFrame(merchant, "#uninitialized-sdk");
     await expectQueuedMessageFlushedToMerchantOrigin(merchant);
-    expectNoDataSentToWildcard(await sentMessages(merchant));
+    expectNothingSentToWildcard(await sentMessages(merchant));
+  });
+
+  test("a frame without parentOrigin holds its mount flag until the parent initializes it", async ({
+    page,
+    checkout,
+  }) => {
+    await checkout.open({ body: paymentBody(), waitForReady: true });
+    const merchant = await openMerchantOnSdkOrigin(page, "target-origin-bare");
+    await mountUninitializedSdkFrame(
+      merchant,
+      sdkFrameUrl("componentName=payment"),
+    );
+
+    // The frame may not be listening yet, so repeat the init until it answers.
+    await expect
+      .poll(async () => {
+        await initializeSdkFrame(merchant, "#uninitialized-sdk");
+        return (await sentMessages(merchant)).some((m) =>
+          m.keys.includes("iframeMounted"),
+        );
+      })
+      .toBe(true);
+    await expectQueuedMessageFlushedToMerchantOrigin(merchant);
+    const mountFlags = (await sentMessages(merchant)).filter(
+      isMountAnnouncement,
+    );
+    expect(mountFlags.map((m) => m.targetOrigin)).toEqual([sdkOrigin]);
+    expectNothingSentToWildcard(await sentMessages(merchant));
   });
 });

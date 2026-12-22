@@ -264,7 +264,11 @@ for (const merchantKey of ["embedded", "explicit"]) {
             }
           });
           frame.src =
-            sdkUrl + "/fullscreenIndex.html?fullscreenType=" + surface;
+            sdkUrl +
+            "/fullscreenIndex.html?fullscreenType=" +
+            surface +
+            "&parentOrigin=" +
+            encodeURIComponent(location.origin);
           document.body.appendChild(frame);
         },
         { surface, sdkUrl: SDK_URL, intent, merchantKey },

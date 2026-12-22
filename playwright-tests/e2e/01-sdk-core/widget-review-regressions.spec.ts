@@ -125,7 +125,7 @@ test.describe("Widget review regressions @hermetic-only", () => {
         let frameRequested = false;
         if (replacement.startsWith("loading"))
           await page.route(
-            "**/index.html?componentName=payment",
+            "**/index.html?componentName=payment&*",
             async (route) => {
               frameRequested = true;
               await heldFrame;

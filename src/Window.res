@@ -96,7 +96,6 @@ external removeEventListener: (string, 'ev => unit) => unit = "removeEventListen
 @get external readyState: document => string = "readyState"
 @send external getAttribute: (Dom.element, string) => Nullable.t<string> = "getAttribute"
 @send external postMessage: (Dom.element, string, string) => unit = "postMessage"
-@send external postMessageJSON: (Dom.element, JSON.t, string) => unit = "postMessage"
 @send external getElementById: (document, string) => Nullable.t<Dom.element> = "getElementById"
 @send external preventDefault: (event, unit) => unit = "preventDefault"
 @send external appendChild: (body, Dom.element) => unit = "appendChild"
@@ -210,14 +209,6 @@ module Element = {
 }
 
 /* Helper Functions */
-let sendPostMessage = (element, message, ~targetOrigin) => {
-  element->postMessage(message->JSON.Encode.object->JSON.stringify, targetOrigin)
-}
-
-let sendPostMessageJSON = (element, message, ~targetOrigin) => {
-  element->postMessageJSON(message, targetOrigin)
-}
-
 let iframePostMessage = (iframeRef: nullable<Dom.element>, message, ~targetOrigin) => {
   switch iframeRef->Nullable.toOption {
   | Some(ref) =>

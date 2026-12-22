@@ -5,7 +5,7 @@ test.beforeEach(async ({ runtimePage }) => {
   await runtimePage.route("https://fonts.googleapis.com/**", (route) =>
     route.fulfill({ contentType: "text/css", body: "" }),
   );
-  await runtimePage.route("**/index.html?componentName=cardCvc", (route) =>
+  await runtimePage.route("**/index.html?componentName=cardCvc&*", (route) =>
     route.fulfill({
       contentType: "text/html",
       body: `<script>addEventListener("message", event => {

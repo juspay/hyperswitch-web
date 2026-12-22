@@ -41,6 +41,14 @@ let pendingParentMessages: ref<array<array<(string, JSON.t)>>> = ref([])
 let maxPendingParentMessages = 100
 let hasWarnedPendingOverflow = ref(false)
 
+let parentOriginFromUrl = try {
+  URLModule.makeUrl(Window.Location.href).searchParams.get("parentOrigin")
+  ->Nullable.toOption
+  ->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
+} catch {
+| _ => None
+}
+
 let pinParentOrigin = origin =>
   if (
     pinnedParentOrigin.contents->Option.isNone && PaymentMessageSecurity.isConcreteOrigin(origin)
@@ -61,25 +69,29 @@ let isMountAnnouncement = messageArr =>
   | _ => false
   }
 
+let queueParentMessage = messageArr => {
+  if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
+    pendingParentMessages.contents->Array.shift->ignore
+    if !hasWarnedPendingOverflow.contents {
+      hasWarnedPendingOverflow := true
+      Console.warn("Parent origin not established: dropping the oldest queued messages")
+    }
+  }
+  pendingParentMessages.contents->Array.push(messageArr)
+}
+
 let messageParentWindow = (~targetOrigin=?, messageArr) => {
   let explicitOrigin = targetOrigin->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
   switch explicitOrigin->Option.orElse(pinnedParentOrigin.contents) {
   | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
   | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
-  | None if isMountAnnouncement(messageArr) =>
-    // Safe use of "*": only a single mount flag set to true reaches here, with no payment data.
-    // The parent waits for it before it sends its origin, so no concrete origin exists yet.
-    // All other messages are queued until the parent origin is pinned.
-    iframeParent->messageWindow(~targetOrigin="*", messageArr)
   | None =>
-    if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
-      pendingParentMessages.contents->Array.shift->ignore
-      if !hasWarnedPendingOverflow.contents {
-        hasWarnedPendingOverflow := true
-        Console.warn("Parent origin not established: dropping the oldest queued messages")
-      }
+    switch parentOriginFromUrl {
+    // The loader puts its origin in the iframe URL. A forged value only stops delivery.
+    | Some(targetOrigin) if isMountAnnouncement(messageArr) =>
+      iframeParent->messageWindow(~targetOrigin, messageArr)
+    | _ => queueParentMessage(messageArr)
     }
-    pendingParentMessages.contents->Array.push(messageArr)
   }
 }
 
@@ -435,18 +447,6 @@ let postFailedSubmitResponse = (~errortype, ~message) => {
     ("submitSuccessful", false->JSON.Encode.bool),
     ("error", errorDict->JSON.Encode.object),
   ])
-}
-
-let postFailedSubmitResponseTop = (~errortype, ~message, ~targetOrigin) => {
-  let errorDict =
-    [
-      ("type", errortype->JSON.Encode.string),
-      ("message", message->JSON.Encode.string),
-    ]->Dict.fromArray
-  messageTopWindow(
-    [("submitSuccessful", false->JSON.Encode.bool), ("error", errorDict->JSON.Encode.object)],
-    ~targetOrigin,
-  )
 }
 
 let postSubmitResponse = (~jsonData, ~url) => {

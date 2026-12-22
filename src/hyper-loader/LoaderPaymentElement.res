@@ -981,6 +981,7 @@ let make = (
               ->appendParam("fieldName", fieldName)
               ->appendParam("surfaceFamily", surfaceFamily)
               ->appendParam("groupId", groupId)
+              ->appendParam("parentOrigin", Some(Window.Location.origin))
             let iframeDiv = `<div id="orca-${elementIframeWrapperDivId}-${localSelectorString}" style="height: auto; font-size: 0;" class="${componentType} ${currentClass.contents} ${classesBase}">
           <div id="orca-fullscreen-iframeRef-${localSelectorString}"></div>
           ${buildIframeHtmlString(
