@@ -32,8 +32,7 @@ type redirectUrl = {
   hash: string,
   searchParams: queryParams,
 }
-@new external parseUrl: string => redirectUrl = "URL"
-@new external parseUrlWithBase: (string, string) => redirectUrl = "URL"
+@new external parseUrl: (string, ~base: string=?) => redirectUrl = "URL"
 
 let httpUrl = url => {
   try {
@@ -53,31 +52,6 @@ let httpUrl = url => {
 }
 
 let originOf = url => httpUrl(url)->Option.map(url => url.origin)
-
-let loopbackHosts = ["localhost", "127.0.0.1", "[::1]"]
-
-let isSecureApiUrl = url =>
-  switch httpUrl(url) {
-  | Some(parsed) => {
-      let isLoopback = loopbackHosts->Array.includes(parsed.hostname)
-      parsed.protocol === "https:" || (!GlobalVars.isProd && isLoopback)
-    }
-  | None => false
-  }
-
-// API calls are built as `${endpoint}/...`, so check the value with a path appended.
-// Browsers read "https:..." as a path on https pages but as a full URL on http pages,
-// so check against both kinds of page.
-let placeholderOrigins = ["https://placeholder.invalid", "http://placeholder.invalid"]
-
-let isSameOriginPath = path =>
-  placeholderOrigins->Array.every(origin =>
-    try {
-      parseUrlWithBase(`${path}/payments`, origin).origin === origin
-    } catch {
-    | _ => false
-    }
-  )
 
 // Script-executing and local-content schemes are never a payment return destination.
 let blockedReturnProtocols = ["javascript:", "data:", "vbscript:", "blob:", "file:"]

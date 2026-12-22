@@ -246,12 +246,8 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
     logger.setMerchantId(publishableKey)
     logger.setMetadata(analyticsMetadata)
 
-    let customBackendUrl =
-      options
-      ->Option.getOr(JSON.Encode.null)
-      ->getDictFromJson
-      ->getString("customBackendUrl", "")
-      ->ApiEndpoint.applyCustomBackendUrl(~logger)
+    let customBackendUrl = options->getOptionsDict->getString("customBackendUrl", "")
+    ApiEndpoint.applyCustomBackendUrl(customBackendUrl, ~logger)
 
     {
       () => {

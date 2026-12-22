@@ -4,9 +4,28 @@ let sdkDomainUrl = `${GlobalVars.sdkUrl}${GlobalVars.repoPublicPath}`
 
 let apiEndPoint: ref<option<string>> = ref(None)
 
+let loopbackHosts = ["localhost", "127.0.0.1", "[::1]"]
+
+let isAllowedAbsoluteApiUrl = url =>
+  PaymentMessageSecurity.httpUrl(url)->Option.mapOr(false, parsed =>
+    parsed.protocol === "https:" ||
+      (!GlobalVars.isProd && loopbackHosts->Array.includes(parsed.hostname))
+  )
+
+let probeApiPath = "/payments"
+let placeholderOrigins = ["https://placeholder.invalid", "http://placeholder.invalid"]
+
+let isRelativeSameSiteEndpoint = endpoint =>
+  placeholderOrigins->Array.every(origin =>
+    try {
+      PaymentMessageSecurity.parseUrl(`${endpoint}${probeApiPath}`, ~base=origin).origin === origin
+    } catch {
+    | _ => false
+    }
+  )
+
 let isValidEndPoint = endpoint =>
-  PaymentMessageSecurity.isSecureApiUrl(endpoint) ||
-  PaymentMessageSecurity.isSameOriginPath(endpoint)
+  endpoint !== "" && (isAllowedAbsoluteApiUrl(endpoint) || isRelativeSameSiteEndpoint(endpoint))
 
 let setApiEndPoint = endpoint =>
   if isValidEndPoint(endpoint) {
@@ -32,18 +51,14 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
   }
 }
 
-let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) => {
-  if customBackendUrl === "" {
-    ""
-  } else if isValidEndPoint(customBackendUrl) {
-    apiEndPoint := Some(customBackendUrl)
-    customBackendUrl
-  } else {
-    let message = "customBackendUrl must be an https URL (no username or password) or a relative path on the same site, such as /api."
-    ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
-    ""
+let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) =>
+  if customBackendUrl !== "" {
+    if !isValidEndPoint(customBackendUrl) {
+      let message = "customBackendUrl must be an https URL (no username or password) or a relative path on the same site, such as /api."
+      ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
+    }
+    setApiEndPoint(customBackendUrl)
   }
-}
 
 // Canonical Hyperswitch-hosted backend by env, independent of any self-hosted
 // ENV_BACKEND_URL. Mirrors the sdkUrl / backendEndPoint host family that the vault iframe
