@@ -479,7 +479,6 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
           loaderComponent={<LoaderPaymentShimmer />} componentName="BacsBankDebitLazy">
           <BacsBankDebitLazy />
         </ReusableReactSuspense>
-      | BanContactCard => <ParentCardComponent cardCollectionMode="raw" isBancontact=true />
       | BecsBankDebit =>
         <ReusableReactSuspense
           loaderComponent={<LoaderPaymentShimmer />} componentName="BecsBankDebitLazy">

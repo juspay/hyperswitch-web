@@ -71,6 +71,7 @@ let resolveValidator = (
   | Some("routing_number") => [Validation.RoutingNumber]
   | Some("blik_code") => [Validation.BlikCode]
   | Some("gift_card_number") => [Validation.GiftCardNumber]
+  | Some("card_number") => [Validation.CardNumber]
   | Some("gift_card_pin") => [Validation.GiftCardPin]
   | Some("pix_key") => [Validation.PixKey]
   | Some("pix_cpf") => [Validation.PixCPF]
@@ -100,8 +101,10 @@ let resolveValidator = (
   )
 }
 
-let findCryptoCurrencyField = (~allFields: array<SuperpositionTypes.fieldConfig>) =>
-  allFields->Array.find(field => field.fieldRenderType === SuperpositionTypes.CryptoCurrency)
+let findFieldByRenderType = (
+  ~allFields: array<SuperpositionTypes.fieldConfig>,
+  ~fieldRenderType: SuperpositionTypes.fieldType,
+) => allFields->Array.find(field => field.fieldRenderType === fieldRenderType)
 
 let isCombinedPhoneRow = (~items: array<SuperpositionTypes.fieldConfig>) =>
   items->Array.some(field => field.fieldRenderType === SuperpositionTypes.Phone) &&
@@ -111,8 +114,7 @@ let getCombinedPhoneRowLabel = (
   ~items: array<SuperpositionTypes.fieldConfig>,
   ~localeObject: LocaleStringTypes.localeStrings,
 ) =>
-  items
-  ->Array.find(field => field.fieldRenderType === SuperpositionTypes.Phone)
+  findFieldByRenderType(~allFields=items, ~fieldRenderType=SuperpositionTypes.Phone)
   ->Option.map(phoneField => resolveFieldTexts(~field=phoneField, ~localeObject).label)
   ->Option.getOr("")
 

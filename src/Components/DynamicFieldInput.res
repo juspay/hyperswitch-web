@@ -33,10 +33,13 @@ let renderSingleField = (
   ~globalCardHolderNameFields: option<array<fieldConfig>>=?,
 ) => {
   switch field.fieldRenderType {
-  | CardNumber
-  | Cvc
+  | CardNumber => <CardNumberField fieldConfig=field />
+
   | CardExpiryMonth
-  | CardExpiryYear
+  | CardExpiryYear =>
+    <CardExpiryField fieldConfig=field allFields />
+
+  | Cvc
   | CardNetwork
   | LanguagePreference => React.null
 
@@ -79,7 +82,7 @@ let renderSingleField = (
     </RenderIf>
 
   | CryptoNetwork =>
-    switch DynamicFieldsUtils.findCryptoCurrencyField(~allFields) {
+    switch DynamicFieldsUtils.findFieldByRenderType(~allFields, ~fieldRenderType=CryptoCurrency) {
     | None => React.null
     | Some(currencyField) => <CryptoCurrencyNetworks networkField=field currencyField />
     }
