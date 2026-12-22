@@ -12,17 +12,14 @@ let isAllowedAbsoluteApiUrl = url =>
       (!GlobalVars.isProd && loopbackHosts->Array.includes(parsed.hostname))
   )
 
-let probeApiPath = "/payments"
-let placeholderOrigins = ["https://placeholder.invalid", "http://placeholder.invalid"]
-
-let isRelativeSameSiteEndpoint = endpoint =>
-  placeholderOrigins->Array.every(origin =>
-    try {
-      PaymentMessageSecurity.parseUrl(`${endpoint}${probeApiPath}`, ~base=origin).origin === origin
-    } catch {
-    | _ => false
-    }
-  )
+let isRelativeSameSiteEndpoint = endpoint => {
+  let origin = Window.Location.origin
+  try {
+    PaymentMessageSecurity.parseUrl(`${endpoint}/payments`, ~base=origin).origin === origin
+  } catch {
+  | _ => false
+  }
+}
 
 let isValidEndPoint = endpoint =>
   endpoint !== "" && (isAllowedAbsoluteApiUrl(endpoint) || isRelativeSameSiteEndpoint(endpoint))
@@ -53,11 +50,12 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
 
 let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) =>
   if customBackendUrl !== "" {
-    if !isValidEndPoint(customBackendUrl) {
-      let message = "customBackendUrl must be an https URL (no username or password) or a relative path on the same site, such as /api."
+    if isValidEndPoint(customBackendUrl) {
+      setApiEndPoint(customBackendUrl)
+    } else {
+      let message = "customBackendUrl must be a full https URL without a username or password, such as https://api.example.com."
       ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
     }
-    setApiEndPoint(customBackendUrl)
   }
 
 // Canonical Hyperswitch-hosted backend by env, independent of any self-hosted
