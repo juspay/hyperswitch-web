@@ -83,6 +83,8 @@
     },
     "minimizer-webpack-plugin": {
       "terser": "^5.51.3"
-    }
+    },
+    "semver@6": "^6.3.2",
+    "semver@7": "^7.8.6"
   }
 }
