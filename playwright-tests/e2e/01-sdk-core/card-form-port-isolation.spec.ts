@@ -8,6 +8,12 @@ import {
   CLIENT_BASE_URL,
   type Hermetic,
 } from "../../fixtures";
+import {
+  CARD_FORM_FIELDS as FIELDS,
+  cardFormFieldInput as fieldInput,
+  type CardFormUnderTest,
+  type HyperMethodWithCardForm,
+} from "./card-form-helpers";
 
 // createCardForm() splits the card across sibling field iframes and a hidden
 // coordinator iframe, which exchange the raw card values over MessagePorts.
@@ -17,7 +23,7 @@ import {
 
 declare global {
   interface Window {
-    cardFormUnderTest: { confirmPayment(): Promise<Record<string, unknown>> };
+    cardFormUnderTest: CardFormUnderTest;
     cardFormChanges: Record<string, { complete?: boolean }>;
     stolenCardFrames: unknown[];
   }
@@ -28,41 +34,15 @@ const body = paymentBody({
   authentication_type: "no_three_ds",
 });
 const card = stripeCards.successCard;
-const FIELDS = ["cardNumber", "cardExpiry", "cardCvc"] as const;
-type Field = (typeof FIELDS)[number];
-const INPUTS: Record<Field, string> = {
-  cardNumber: "#card-number",
-  cardExpiry: "#card-expiry",
-  cardCvc: "#card-cvc",
-};
 // A fast human. With no delay at all, the confirm can overtake the last
 // keystrokes on their way to the coordinator, on main as much as here.
 const TYPING_DELAY_MS = 30;
-
-const fieldInput = (page: Page, field: Field) =>
-  page
-    .frameLocator(`#orca-payment-element-iframeRef-card-form-${field}`)
-    .locator(INPUTS[field]);
 
 async function mountCardForm(page: Page, clientSecret: string): Promise<void> {
   await page.evaluate(
     ({ clientSecret, fields }) => {
       const hyper = (
-        window as unknown as {
-          HyperMethod: {
-            elements(options: { clientSecret: string }): {
-              createCardForm(): Window["cardFormUnderTest"] & {
-                create(
-                  type: string,
-                  options: Record<string, unknown>,
-                ): {
-                  mount(selector: string): void;
-                  on(event: string, cb: (payload: object) => void): void;
-                };
-              };
-            };
-          };
-        }
+        window as unknown as { HyperMethod: HyperMethodWithCardForm }
       ).HyperMethod;
       const form = hyper.elements({ clientSecret }).createCardForm();
       window.cardFormUnderTest = form;
@@ -73,7 +53,7 @@ async function mountCardForm(page: Page, clientSecret: string): Promise<void> {
         document.body.appendChild(mount);
         const handle = form.create(field, {});
         handle.on("change", (payload) => {
-          window.cardFormChanges[field] = payload;
+          window.cardFormChanges[field] = payload as { complete?: boolean };
         });
         handle.mount(`#card-form-${field}`);
       }
