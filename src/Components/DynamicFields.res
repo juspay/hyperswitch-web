@@ -89,7 +89,7 @@ module FormBody = {
         >
           <DynamicFieldInput.makeRow
             items={row}
-            allFields={dynamicFieldsOutsideBilling}
+            allFields={missingRequiredFieldsFiltered}
             paymentMethodType
             globalEmailFields={allEmailFields}
             globalCardHolderNameFields={allCardHolderNameFields}
@@ -203,15 +203,16 @@ let make = (
       ->Option.map(fieldConfig => fieldConfig.confirmRequestWritePath)
 
     // remove fields that would render as React.null:
-    //   - Any card-data fields (card_exp_month, card_exp_year, card_network, etc.)
+    //   - Card number / expiry for the card payment method, which the card collector iframe renders
     //   - Duplicate Email / CardHolderName fields (only the first path is rendered)
     //   - Dropdown fields with no options (would render React.null anyway)
     missingRequiredFields->Array.filter(field => {
       switch field.fieldRenderType {
       | CardNumber
-      | Cvc
       | CardExpiryMonth
-      | CardExpiryYear
+      | CardExpiryYear =>
+        paymentMethod !== "card"
+      | Cvc
       | CardNetwork
       | LanguagePreference => false
       | Dropdown =>
@@ -222,7 +223,7 @@ let make = (
       | _ => true
       }
     })
-  }, [missingRequiredFields])
+  }, (missingRequiredFields, paymentMethod))
 
   let initialValuesWithBillingDataOverride = React.useMemo(() => {
     DynamicFieldsUtils.applyBillingDetailsOverride(initialValues, defaultValues.billingDetails)
@@ -233,13 +234,23 @@ let make = (
       (field.confirmRequestWritePath->String.startsWith(billingPrefix) &&
         !(paymentMethod == "card" && field.fieldRenderType === CardHolderName))
 
-  let dynamicFieldsInsideBilling = React.useMemo(() => {
-    missingRequiredFieldsFiltered->Array.filter(field => isInsideBillingField(field))
+  // Fields that render as their own input. The expiry year doesn't when a month field exists: the
+  // month renders the combined MM/YY input.
+  let dynamicFieldsToRender = React.useMemo(() => {
+    let hasCardExpiryMonth =
+      missingRequiredFieldsFiltered->Array.some(field => field.fieldRenderType === CardExpiryMonth)
+    missingRequiredFieldsFiltered->Array.filter(field =>
+      !(hasCardExpiryMonth && field.fieldRenderType === CardExpiryYear)
+    )
   }, [missingRequiredFieldsFiltered])
 
+  let dynamicFieldsInsideBilling = React.useMemo(() => {
+    dynamicFieldsToRender->Array.filter(field => isInsideBillingField(field))
+  }, [dynamicFieldsToRender])
+
   let dynamicFieldsOutsideBilling = React.useMemo(() => {
-    missingRequiredFieldsFiltered->Array.filter(field => !isInsideBillingField(field))
-  }, [missingRequiredFieldsFiltered])
+    dynamicFieldsToRender->Array.filter(field => !isInsideBillingField(field))
+  }, [dynamicFieldsToRender])
 
   let allEmailFields = React.useMemo(() => {
     missingRequiredFields->Array.filter(fieldConfig => fieldConfig.fieldRenderType === Email)
