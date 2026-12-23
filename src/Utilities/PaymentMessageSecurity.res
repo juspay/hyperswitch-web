@@ -32,8 +32,7 @@ type redirectUrl = {
   hash: string,
   searchParams: queryParams,
 }
-@new external parseUrl: string => redirectUrl = "URL"
-@new external parseUrlWithBase: (string, string) => redirectUrl = "URL"
+@new external parseUrl: (string, ~base: string=?) => redirectUrl = "URL"
 
 let httpUrl = url => {
   try {
@@ -59,22 +58,20 @@ let blockedReturnProtocols = ["javascript:", "data:", "vbscript:", "blob:", "fil
 
 // Merchants may return to app deep links (custom schemes), so only executable
 // and local-content schemes are refused here.
-let returnDestinationUrl = url => {
+let returnDestinationUrl = (url, ~base=?) => {
   try {
-    let parsed = parseUrl(url)
+    let parsed = parseUrl(url, ~base?)
     blockedReturnProtocols->Array.includes(parsed.protocol) ? None : Some(parsed)
   } catch {
   | _ => None
   }
 }
 
+// A username or password only disguises the real host, as in https://merchant.example@phish.example.
 let isSafeNavigationUrl = (url, ~base) =>
-  try {
-    let parsed = parseUrlWithBase(url, base)
-    !(blockedReturnProtocols->Array.includes(parsed.protocol))
-  } catch {
-  | _ => false
-  }
+  returnDestinationUrl(url, ~base)->Option.mapOr(false, parsed =>
+    parsed.username === "" && parsed.password === ""
+  )
 
 // Confirmation adds status/payment query parameters, but must not change the
 // merchant's configured destination or introduce an executable URL scheme.

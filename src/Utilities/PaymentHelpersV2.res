@@ -33,7 +33,7 @@ let intentCall = (
   let isConfirm = uri->String.includes("/confirm")
   let handleOpenUrl = url => {
     if isPaymentSession {
-      Utils.replaceRootHref(url, redirectionFlags)
+      Utils.replaceRootHref(url, redirectionFlags, ~logger=?optLogger)->ignore
     } else {
       openUrl(url)
     }

@@ -2060,7 +2060,11 @@ let isDigitLimitExceeded = (val, ~digit) => {
 }
 
 /* Redirect Handling */
-let replaceRootHref = (href: string, redirectionFlags: JotaiAtomTypes.redirectionFlags) => {
+let replaceRootHref = (
+  href: string,
+  redirectionFlags: JotaiAtomTypes.redirectionFlags,
+  ~logger: option<HyperLoggerTypes.loggerMake>=?,
+) => {
   if PaymentMessageSecurity.isSafeNavigationUrl(href, ~base=Window.baseURI) {
     if redirectionFlags.shouldRemoveBeforeUnloadEvents {
       handleBeforeRedirectPostMessage()
@@ -2083,8 +2087,14 @@ let replaceRootHref = (href: string, redirectionFlags: JotaiAtomTypes.redirectio
       }
     | false => Window.Location.replace(href)
     }
+    true
   } else {
-    Console.error("Redirect blocked: the URL is invalid or uses a blocked scheme")
+    let message = "Redirect blocked: the URL is invalid, uses a blocked scheme or contains credentials"
+    Console.error(message)
+    logger->Option.forEach(logger =>
+      logger.setLogError(~value=message, ~eventName=REDIRECTING_USER, ~logType=ERROR)
+    )
+    false
   }
 }
 
