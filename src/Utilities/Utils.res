@@ -2090,27 +2090,41 @@ let isDigitLimitExceeded = (val, ~digit) => {
 }
 
 /* Redirect Handling */
-let replaceRootHref = (href: string, redirectionFlags: JotaiAtomTypes.redirectionFlags) => {
-  if redirectionFlags.shouldRemoveBeforeUnloadEvents {
-    handleBeforeRedirectPostMessage()
-  }
-  switch redirectionFlags.shouldUseTopRedirection {
-  | true =>
-    try {
-      setTimeout(() => {
-        Window.Top.Location.replace(href)
-      }, 100)->ignore
-    } catch {
-    | e => {
-        Console.error3(
-          "Failed to redirect root document",
-          e,
-          `Using [window.location.replace] for redirection`,
-        )
-        Window.Location.replace(href)
-      }
+let replaceRootHref = (
+  href: string,
+  redirectionFlags: JotaiAtomTypes.redirectionFlags,
+  ~logger: option<HyperLoggerTypes.loggerMake>=?,
+) => {
+  if PaymentMessageSecurity.isSafeNavigationUrl(href, ~base=Window.baseURI) {
+    if redirectionFlags.shouldRemoveBeforeUnloadEvents {
+      handleBeforeRedirectPostMessage()
     }
-  | false => Window.Location.replace(href)
+    switch redirectionFlags.shouldUseTopRedirection {
+    | true =>
+      try {
+        setTimeout(() => {
+          Window.Top.Location.replace(href)
+        }, 100)->ignore
+      } catch {
+      | e => {
+          Console.error3(
+            "Failed to redirect root document",
+            e,
+            `Using [window.location.replace] for redirection`,
+          )
+          Window.Location.replace(href)
+        }
+      }
+    | false => Window.Location.replace(href)
+    }
+    true
+  } else {
+    let message = "Redirect blocked: the URL is invalid or uses a blocked scheme"
+    Console.error(message)
+    logger->Option.forEach(logger =>
+      logger.setLogError(~value=message, ~eventName=REDIRECTING_USER, ~logType=ERROR)
+    )
+    false
   }
 }
 
