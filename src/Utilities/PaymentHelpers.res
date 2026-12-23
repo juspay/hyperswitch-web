@@ -389,6 +389,7 @@ let rec intentCall = (
       openUrl(url)
     }
   }
+  let receivedStatusCode = ref(None)
   fetchApi(
     uri,
     ~method=fetchMethod,
@@ -398,6 +399,7 @@ let rec intentCall = (
   )
   ->then(res => {
     let statusCode = res->Fetch.Response.status
+    receivedStatusCode := Some(statusCode)
     let url = makeUrl(confirmParam.return_url)
     if isLegacyClientSecretFlow {
       url.searchParams.set("payment_intent_client_secret", clientSecret)
@@ -472,7 +474,7 @@ let rec intentCall = (
               ~optLogger,
               ~url=uri,
               ~statusCode,
-              ~apiLogType=NoResponse,
+              ~apiLogType=ResponseException,
               ~data=exceptionMessage,
               ~eventName,
               ~logType=ERROR,
@@ -1033,15 +1035,17 @@ let rec intentCall = (
         )
         url.searchParams.set("status", "failed")
         let exceptionMessage = err->formatException
-        logApi(
-          ~optLogger,
-          ~url=uri,
-          ~eventName,
-          ~apiLogType=NoResponse,
-          ~data=exceptionMessage,
-          ~logType=ERROR,
-          ~logCategory=API,
-          ~isPaymentSession,
+        optLogger->Option.forEach(
+          logger =>
+            LogAPIResponse.logApiResponse(
+              ~logger,
+              ~uri,
+              ~eventName=Some(eventName),
+              ~status=Exception,
+              ~statusCode=?receivedStatusCode.contents,
+              ~data=exceptionMessage,
+              ~isPaymentSession,
+            ),
         )
         if counter >= 5 {
           if !isPaymentSession {

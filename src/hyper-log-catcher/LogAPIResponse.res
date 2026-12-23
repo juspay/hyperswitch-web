@@ -17,6 +17,7 @@ let logApiResponse = (
     let (apiLogType, logType) = switch status {
     | Success => (Response, INFO)
     | Error => (Err, ERROR)
+    | Exception if statusCode->Option.isSome => (ResponseException, ERROR)
     | Exception => (NoResponse, ERROR)
     | Request => (Request, INFO)
     }
