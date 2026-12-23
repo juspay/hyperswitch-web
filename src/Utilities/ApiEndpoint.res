@@ -19,7 +19,9 @@ let setApiEndPoint = endpoint =>
 
 let getFullscreenIframeUrl = (~sdkDomain=sdkDomainUrl, ~fullscreenType) => {
   let fullscreenType = fullscreenType === "" ? "fullscreen" : fullscreenType
-  let url = `${sdkDomain}/fullscreenIndex.html?fullscreenType=${fullscreenType}`
+  let url =
+    `${sdkDomain}/fullscreenIndex.html?fullscreenType=${fullscreenType}` ++
+    `&parentOrigin=${encodeURIComponent(Window.selfOrigin)}`
   switch apiEndPoint.contents {
   | Some(endpoint) if endpoint !== "" => `${url}&endpoint=${endpoint}`
   | _ => url

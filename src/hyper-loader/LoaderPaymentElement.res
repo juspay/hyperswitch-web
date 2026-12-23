@@ -947,7 +947,7 @@ let make = (
           if (
             isTrustedMountMessage(ev) ||
             (!(getMountedFrame()->Nullable.isNullable) && ev.source === window &&
-            ev.origin === Window.Location.origin &&
+            ev.origin === Window.selfOrigin &&
             ev.data.iframeId === localSelectorRef.contents)
           ) {
             handle(ev)
@@ -981,6 +981,7 @@ let make = (
               ->appendParam("fieldName", fieldName)
               ->appendParam("surfaceFamily", surfaceFamily)
               ->appendParam("groupId", groupId)
+              ->appendParam("parentOrigin", Some(Window.selfOrigin))
             let iframeDiv = `<div id="orca-${elementIframeWrapperDivId}-${localSelectorString}" style="height: auto; font-size: 0;" class="${componentType} ${currentClass.contents} ${classesBase}">
           <div id="orca-fullscreen-iframeRef-${localSelectorString}"></div>
           ${buildIframeHtmlString(

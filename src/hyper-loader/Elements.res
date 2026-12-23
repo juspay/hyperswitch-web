@@ -199,7 +199,7 @@ let make = (
           ->Nullable.toOption
           ->Option.map(Window.Element.isConnected)
           ->Option.getOr(false) &&
-          ev.origin === Window.Location.origin &&
+          ev.origin === Window.selfOrigin &&
           (ev.source === window || ev.source === topParent)
         if fromWidget || fromSelf {
           handler(ev)
@@ -568,7 +568,6 @@ let make = (
             ("blockConfirm", blockConfirm->JSON.Encode.bool),
             ("customPodUri", customPodUri->JSON.Encode.string),
             ("sdkHandleOneClickConfirmPayment", sdkHandleOneClickConfirmPayment->JSON.Encode.bool),
-            ("parentURL", "*"->JSON.Encode.string),
             ("analyticsMetadata", analyticsMetadata),
             ("launchTime", launchTime->JSON.Encode.float),
             ("customBackendUrl", customBackendUrl->JSON.Encode.string),
@@ -611,7 +610,7 @@ let make = (
                       ("walletRoutingId", walletRouteId(mountedIframeRef)->JSON.Encode.string),
                       ("componentName", componentName->JSON.Encode.string),
                     ]
-                    messageTopWindow(msg, ~targetOrigin=Window.Location.origin)
+                    messageTopWindow(msg, ~targetOrigin=Window.selfOrigin)
                   } else {
                     Console.error("CANNOT MAKE PAYMENT USING APPLE PAY")
                     logger.setLogInfo(
@@ -1288,7 +1287,7 @@ let make = (
                         ("componentName", componentName->JSON.Encode.string),
                         ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
                       ]
-                      messageTopWindow(msg, ~targetOrigin=Window.Location.origin)
+                      messageTopWindow(msg, ~targetOrigin=Window.selfOrigin)
                     }
                   }
                 | _ => ()

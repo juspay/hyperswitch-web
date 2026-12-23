@@ -23,7 +23,7 @@ async function mount(page: Page, clientSecret: string, publishableKey: string, o
   await page.goto(CLIENT_BASE_URL);
   await page.setContent('<div id="multi-0" style="width:500px"></div>');
   if (waitForIframe) {
-    await page.route(`${SDK_URL}/index.html?componentName=payment`, async route => {
+    await page.route(`${SDK_URL}/index.html?componentName=payment&*`, async route => {
       await waitForIframe();
       await route.continue();
     });

@@ -27,65 +27,107 @@ open ErrorUtils
 
 let getJsonFromArrayOfJson = arr => arr->Dict.fromArray->JSON.Encode.object
 
-let messageWindow = (window, ~targetOrigin="*", messageArr) => {
+let messageWindow = (window, ~targetOrigin, messageArr) => {
   window->postMessage(messageArr->getJsonFromArrayOfJson, targetOrigin)
 }
 
-let messageTopWindow = (~targetOrigin="*", messageArr) => {
+let messageTopWindow = (~targetOrigin, messageArr) => {
   topParent->messageWindow(~targetOrigin, messageArr)
 }
 
-let messageParentWindow = (~targetOrigin="*", messageArr) => {
-  iframeParent->messageWindow(~targetOrigin, messageArr)
+let pinnedParentOrigin: ref<option<string>> = ref(None)
+
+let urlParentOrigin: ref<option<string>> = ref(None)
+let hasWarnedUnknownParentOrigin = ref(false)
+
+let pinParentOrigin = origin =>
+  if (
+    pinnedParentOrigin.contents->Option.isNone && PaymentMessageSecurity.isConcreteOrigin(origin)
+  ) {
+    pinnedParentOrigin := Some(origin)
+  }
+
+// Called only by SDK frames (Index.res), never by loader code on the merchant page.
+// The loader puts its origin in the iframe URL. A forged value only stops delivery.
+let readParentOriginFromUrl = () => {
+  let origin = try {
+    URLModule.makeUrl(Window.Location.href).searchParams.get("parentOrigin")
+    ->Nullable.toOption
+    ->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
+  } catch {
+  | _ => None
+  }
+  urlParentOrigin := origin
 }
 
-let messageCurrentWindow = (~targetOrigin="*", messageArr) => {
-  window->messageWindow(~targetOrigin, messageArr)
+let messageParentWindow = (~targetOrigin=?, messageArr) => {
+  let knownOrigin =
+    targetOrigin
+    ->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
+    ->Option.orElse(pinnedParentOrigin.contents)
+    ->Option.orElse(urlParentOrigin.contents)
+  switch knownOrigin {
+  | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
+  | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
+  | None =>
+    if !hasWarnedUnknownParentOrigin.contents {
+      hasWarnedUnknownParentOrigin := true
+      Console.warn("Parent origin unknown: messages to the parent are dropped until init")
+    }
+  }
 }
 
-let handleOnFocusPostMessage = (~iframeId, ~elementType, ~targetOrigin="*") => {
+let messageCurrentWindow = messageArr => {
+  window->messageWindow(~targetOrigin="/", messageArr)
+}
+
+let handleOnFocusPostMessage = (~iframeId, ~elementType, ~targetOrigin=?) => {
   messageParentWindow(
     [
       ("focus", true->JSON.Encode.bool),
       ("elementType", elementType->JSON.Encode.string),
       ("iframeId", iframeId->JSON.Encode.string),
     ],
-    ~targetOrigin,
+    ~targetOrigin?,
   )
 }
 
-let handleOnPaymentCompleteMessage = (~paymentId="", ~targetOrigin="*") => {
+let handleOnPaymentCompleteMessage = (~paymentId="", ~targetOrigin=?) => {
   let message = [("paymentComplete", true->JSON.Encode.bool)]
   if paymentId !== "" {
     message->Array.push(("paymentId", paymentId->JSON.Encode.string))
   }
-  messageParentWindow(message, ~targetOrigin)
+  messageParentWindow(message, ~targetOrigin?)
 }
 
-let handleOnBlurPostMessage = (~iframeId, ~elementType, ~targetOrigin="*") => {
+let handleOnBlurPostMessage = (~iframeId, ~elementType, ~targetOrigin=?) => {
   messageParentWindow(
     [
       ("blur", true->JSON.Encode.bool),
       ("elementType", elementType->JSON.Encode.string),
       ("iframeId", iframeId->JSON.Encode.string),
     ],
-    ~targetOrigin,
+    ~targetOrigin?,
   )
 }
 
-let handleOnClickPostMessage = (~targetOrigin="*", ev) => {
+let handleOnClickPostMessage = (~targetOrigin=?, ev) => {
   messageParentWindow(
     [("clickTriggered", true->JSON.Encode.bool), ("event", ev->JSON.stringify->JSON.Encode.string)],
-    ~targetOrigin,
+    ~targetOrigin?,
   )
 }
-let handleOnConfirmPostMessage = (~targetOrigin="*", ~isOneClick=false) => {
+let handleOnConfirmPostMessage = (~targetOrigin=?, ~isOneClick=false) => {
   let message = isOneClick ? "oneClickConfirmTriggered" : "confirmTriggered"
-  messageParentWindow([(message, true->JSON.Encode.bool)], ~targetOrigin)
+  messageParentWindow([(message, true->JSON.Encode.bool)], ~targetOrigin?)
 }
 
-let handleBeforeRedirectPostMessage = (~targetOrigin="*") => {
-  messageTopWindow([("disableBeforeUnloadEventListener", true->JSON.Encode.bool)], ~targetOrigin)
+// Delivered only if the top window has the parent's origin. A cross-origin top ignores it anyway.
+let handleBeforeRedirectPostMessage = () => {
+  messageTopWindow(
+    [("disableBeforeUnloadEventListener", true->JSON.Encode.bool)],
+    ~targetOrigin=pinnedParentOrigin.contents->Option.getOr("/"),
+  )
 }
 
 let getOptionString = (dict, key) => {
@@ -384,18 +426,6 @@ let postFailedSubmitResponse = (~errortype, ~message) => {
       ("message", message->JSON.Encode.string),
     ]->Dict.fromArray
   messageParentWindow([
-    ("submitSuccessful", false->JSON.Encode.bool),
-    ("error", errorDict->JSON.Encode.object),
-  ])
-}
-
-let postFailedSubmitResponseTop = (~errortype, ~message) => {
-  let errorDict =
-    [
-      ("type", errortype->JSON.Encode.string),
-      ("message", message->JSON.Encode.string),
-    ]->Dict.fromArray
-  messageTopWindow([
     ("submitSuccessful", false->JSON.Encode.bool),
     ("error", errorDict->JSON.Encode.object),
   ])

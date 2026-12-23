@@ -97,7 +97,6 @@ external removeEventListener: (string, 'ev => unit) => unit = "removeEventListen
 @get external readyState: document => string = "readyState"
 @send external getAttribute: (Dom.element, string) => Nullable.t<string> = "getAttribute"
 @send external postMessage: (Dom.element, string, string) => unit = "postMessage"
-@send external postMessageJSON: (Dom.element, JSON.t, string) => unit = "postMessage"
 @send external getElementById: (document, string) => Nullable.t<Dom.element> = "getElementById"
 @send external preventDefault: (event, unit) => unit = "preventDefault"
 @send external appendChild: (body, Dom.element) => unit = "appendChild"
@@ -163,6 +162,10 @@ module Location = {
   external documentHref: document => string = "href"
 }
 
+@val @scope("self") external selfOriginValue: Nullable.t<string> = "origin"
+// self.origin is missing before Safari 11.1.
+let selfOrigin = selfOriginValue->Nullable.toOption->Option.getOr(Location.origin)
+
 module Top = {
   module Location = {
     @val @scope(("window", "top", "location"))
@@ -211,19 +214,7 @@ module Element = {
 }
 
 /* Helper Functions */
-let sendPostMessage = (element, message) => {
-  element->postMessage(message->JSON.Encode.object->JSON.stringify, GlobalVars.targetOrigin)
-}
-
-let sendPostMessageJSON = (element, message) => {
-  element->postMessageJSON(message, GlobalVars.targetOrigin)
-}
-
-let iframePostMessage = (
-  iframeRef: nullable<Dom.element>,
-  message,
-  ~targetOrigin=GlobalVars.targetOrigin,
-) => {
+let iframePostMessage = (iframeRef: nullable<Dom.element>, message, ~targetOrigin) => {
   switch iframeRef->Nullable.toOption {
   | Some(ref) =>
     try {
@@ -279,5 +270,7 @@ let getRootHostName = () =>
 type mutationObserver
 type mutationObserverOptions = {childList: bool, subtree: bool}
 @new external makeMutationObserver: (unit => unit) => mutationObserver = "MutationObserver"
-@send external observeMutations: (mutationObserver, Dom.element, mutationObserverOptions) => unit = "observe"
+@send
+external observeMutations: (mutationObserver, Dom.element, mutationObserverOptions) => unit =
+  "observe"
 @send external disconnectMutations: mutationObserver => unit = "disconnect"
