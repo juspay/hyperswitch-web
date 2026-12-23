@@ -326,6 +326,7 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
       })
       ->ignore
     }
+    StyleSanitizer.logIgnored(~logger)
     None
   }, [config])
 

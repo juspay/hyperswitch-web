@@ -711,72 +711,45 @@ let getBankKeys = (str, banks: Bank.bankList, default) => {
 }
 
 let constructClass = (~classname, ~dict) => {
-  let puseduoArr = []
-  let modifiedArr = []
+  open StyleSanitizer
+  let toKebabCaseIfNeeded = key => key->String.includes("-") ? key : key->toKebabCase
 
-  dict
-  ->Dict.toArray
-  ->Array.map(entry => {
-    let (key, value) = entry
+  let toStyle = (declarations, ~selector) =>
+    declarations
+    ->sanitizeDeclarations(~selector)
+    ->Dict.toArray
+    ->Array.filterMap(((key, value)) =>
+      value->JSON.Decode.string->Option.map(str => `${key->toKebabCaseIfNeeded}:${str}`)
+    )
+    ->Array.join(";")
 
-    let toKebabCaseIfNeeded = key =>
-      key->String.includes("-") ? key : key->toKebabCase
+  let hasClassname = classname->String.length > 0
+  let isRule = ((key, _)) => key->isSelector || !hasClassname
+  let entries = dict->Dict.toArray
 
-    let class = if !(key->String.startsWith(":")) && !(key->String.startsWith(".")) {
-      switch value->JSON.Decode.string {
-      | Some(str) => `${key->toKebabCaseIfNeeded}:${str}`
-      | None => ""
-      }
-    } else if key->String.startsWith(":") {
-      switch value->JSON.Decode.object {
-      | Some(obj) =>
-        let style =
-          obj
-          ->Dict.toArray
-          ->Array.map(entry => {
-            let (key, value) = entry
-            switch value->JSON.Decode.string {
-            | Some(str) => `${key->toKebabCaseIfNeeded}:${str}`
-            | None => ""
-            }
-          })
-        `.${classname}${key} {${style->Array.join(";")}}`
+  let rules =
+    entries
+    ->Array.filter(isRule)
+    ->Dict.fromArray
+    ->JSON.Encode.object
+    ->sanitizeRules
+    ->getDictFromJson
+    ->Dict.toArray
+    ->Array.filterMap(((key, value)) =>
+      value
+      ->JSON.Decode.object
+      ->Option.map(declarations => {
+        let selector = key->String.startsWith(":") ? `.${classname}${key}` : key
+        `${selector} {${declarations->toStyle(~selector)}}`
+      })
+    )
+    ->Array.join(" ")
 
-      | None => ""
-      }
-    } else if key->String.startsWith(".") {
-      switch value->JSON.Decode.object {
-      | Some(obj) =>
-        let style =
-          obj
-          ->Dict.toArray
-          ->Array.map(entry => {
-            let (key, value) = entry
-            switch value->JSON.Decode.string {
-            | Some(str) => `${key->toKebabCaseIfNeeded}:${str}`
-            | None => ""
-            }
-          })
-        `${key} {${style->Array.join(";")}} `
-
-      | None => ""
-      }
-    } else {
-      ""
-    }
-
-    if !(key->String.startsWith(":")) && !(key->String.startsWith(".")) {
-      modifiedArr->Array.push(class)->ignore
-    } else if key->String.startsWith(":") || key->String.startsWith(".") {
-      puseduoArr->Array.push(class)->ignore
-    }
-  })
-  ->ignore
-
-  if classname->String.length == 0 {
-    `${modifiedArr->Array.join(";")} ${puseduoArr->Array.join(" ")}`
+  if hasClassname {
+    let declarations = entries->Array.filter(entry => !(entry->isRule))->Dict.fromArray
+    `.${classname} {${declarations->toStyle(~selector=`.${classname}`)}} ${rules}`
   } else {
-    `.${classname} {${modifiedArr->Array.join(";")}} ${puseduoArr->Array.join(" ")}`
+    rules
   }
 }
 

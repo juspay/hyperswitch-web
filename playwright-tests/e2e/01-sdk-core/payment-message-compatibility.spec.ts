@@ -133,7 +133,7 @@ test.describe("Payment message compatibility @hermetic-only", () => {
               "orca-payment-element-iframeRef-",
               "",
             );
-      const fontUrl = "https://merchant-fonts.example.test/checkout.css";
+      const fontUrl = "https://fonts.googleapis.com/css2?family=Compat";
       await page.route(fontUrl, (route) =>
         route.fulfill({ contentType: "text/css", body: "" }),
       );
@@ -349,7 +349,8 @@ test.describe("Payment message compatibility @hermetic-only", () => {
     await expect(overlay).toBeAttached();
     // A duplicate attempt cannot replace the active operation's listener.
     await confirm("compatSecondResult");
-    await expect.poll(() => result("compatSecondResult"))
+    await expect
+      .poll(() => result("compatSecondResult"))
       .toHaveProperty("error.type", "confirmation_in_progress");
     await overlay.evaluate(() =>
       parent.postMessage(

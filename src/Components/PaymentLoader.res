@@ -18,7 +18,11 @@ let make = () => {
             ->PaymentType.getShowType("options.branding")
           )
         }
-        let rules = dict->getDictFromDict("appearance")->getJsonObjectFromDict("rules")
+        let rules =
+          dict
+          ->getDictFromDict("appearance")
+          ->getJsonObjectFromDict("rules")
+          ->StyleSanitizer.sanitizeRules
         dict->loadTheme(theme => {
           generateStyleSheet(
             "",

@@ -226,6 +226,7 @@ let getVariables = (str, dict, default, logger) => {
       "inputFieldHeight",
     ]
     unknownKeysWarning(validKeys, json, "appearance.variables")
+    let json = json->StyleSanitizer.sanitizeVariables
     {
       fontFamily: getWarningString(json, "fontFamily", default.fontFamily, ~logger),
       fontSizeBase: getWarningString(json, "fontSizeBase", default.fontSizeBase, ~logger),
@@ -414,13 +415,17 @@ let getAppearance = (
       "appearance",
     )
 
-    let rulesJson = defaultRules(getVariables("variables", json, default, logger))
+    let variables = getVariables("variables", json, default, logger)
+    let rulesJson = defaultRules(variables)
 
     {
       theme: getWarningString(json, "theme", "default", ~logger)->getTheme,
       componentType: getWarningString(json, "componentType", "", ~logger),
-      variables: getVariables("variables", json, default, logger),
-      rules: mergeJsons(rulesJson, getJsonObjectFromDict(json, "rules")),
+      variables,
+      rules: mergeJsons(
+        rulesJson,
+        json->getJsonObjectFromDict("rules")->StyleSanitizer.sanitizeRules,
+      ),
       innerLayout: getWarningString(json, "innerLayout", "spaced", ~logger)->getInnerLayout,
       labels: switch getWarningString(json, "labels", "above", ~logger)->String.toLowerCase {
       | "above" => Above
