@@ -1,5 +1,14 @@
 open SuperpositionTypes
 
+// shared-code's useField binding types validate as one-argument; final-form also passes allValues.
+type fieldConfigWithAllValues = {validate: (option<string>, Dict.t<JSON.t>) => option<string>}
+
+@module("react-final-form")
+external useFieldWithAllValues: (
+  string,
+  ~config: fieldConfigWithAllValues,
+) => ReactFinalForm.Field.fieldProps = "useField"
+
 module CardExpiryInput = {
   @react.component
   let make = (~monthField: fieldConfig, ~yearField: fieldConfig) => {
@@ -10,11 +19,17 @@ module CardExpiryInput = {
       ~localeObject=localeString,
     )
 
+    let toExpiry = (month, year) =>
+      `${month}${year->CardUtils.formatExpiryToTwoDigit}`->CardValidations.formatCardExpiryNumber
+
     // TODO: Replace with shared-code's Validation.CardExpiry once it is aligned with these messages
     // (it reports incomplete and past expiries with one message today).
-    let expiryRef = React.useRef("")
-    let validate = _ => {
-      let expiry = expiryRef.current
+    // Reads month/year from allValues rather than local state: final-form validates on change,
+    // before the sync effect below has updated cardExpiry.
+    let validate = (_, allValues) => {
+      let getFormValue = (field: fieldConfig) =>
+        allValues->CommonUtils.getStringAtPath(field.confirmRequestWritePath)->Option.getOr("")
+      let expiry = toExpiry(getFormValue(monthField), getFormValue(yearField))
       if expiry === "" {
         monthField.isRequired ? Some(localeString.cardExpiryDateEmptyText) : None
       } else if !CardUtils.isExpiryComplete(expiry) {
@@ -26,26 +41,40 @@ module CardExpiryInput = {
       }
     }
 
-    let {input: monthInput, meta} = ReactFinalForm.useField(
+    let {input: monthInput, meta} = useFieldWithAllValues(
       monthField.confirmRequestWritePath,
       ~config={validate: validate},
     )
     let {input: yearInput} = ReactFinalForm.useField(yearField.confirmRequestWritePath)
 
-    let (cardExpiry, setCardExpiry) = React.useState(_ => {
-      let month = monthInput.value->Option.getOr("")
-      let year = yearInput.value->Option.getOr("")->CardUtils.formatExpiryToTwoDigit
-      `${month}${year}`->CardValidations.formatCardExpiryNumber
-    })
+    let formMonth = monthInput.value->Option.getOr("")
+    let formYear = yearInput.value->Option.getOr("")
+
+    let (cardExpiry, setCardExpiry) = React.useState(_ => toExpiry(formMonth, formYear))
+    let expiryRef = React.useRef(cardExpiry)
     expiryRef.current = cardExpiry
+
+    let toMonthYear = expiry => {
+      let (month, year) = CardUtils.getExpiryDates(expiry)
+      (month, CardUtils.isExpiryComplete(expiry) ? year : "")
+    }
+
+    React.useEffect(() => {
+      if toMonthYear(expiryRef.current) != (formMonth, formYear) {
+        let expiry = toExpiry(formMonth, formYear)
+        expiryRef.current = expiry
+        setCardExpiry(_ => expiry)
+      }
+      None
+    }, (formMonth, formYear))
 
     let onChange = ev => {
       let expiry = ReactEvent.Form.target(ev)["value"]->CardValidations.formatCardExpiryNumber
-      let (month, year) = CardUtils.getExpiryDates(expiry)
+      let (month, year) = toMonthYear(expiry)
       expiryRef.current = expiry
       setCardExpiry(_ => expiry)
       monthInput.onChange(month)
-      yearInput.onChange(CardUtils.isExpiryComplete(expiry) ? year : "")
+      yearInput.onChange(year)
     }
 
     let handleBlur = _ev => {
