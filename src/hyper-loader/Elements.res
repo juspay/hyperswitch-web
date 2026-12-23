@@ -1004,8 +1004,10 @@ let make = (
             let status = dict->getString("status", "")
             let returnUrl = dict->getString("return_url", "")
             let redirectUrl = `${returnUrl}?payment_intent_client_secret=${clientSecretRef.contents}&status=${status}`
-            if redirect.contents === "always" {
-              Utils.replaceRootHref(redirectUrl, redirectionFlags)
+            if (
+              redirect.contents === "always" &&
+                Utils.replaceRootHref(redirectUrl, redirectionFlags, ~logger)
+            ) {
               resolve(JSON.Encode.null)
             } else {
               onSubmitResponse(
@@ -1029,7 +1031,7 @@ let make = (
 
             let handleErrorResponse = err => {
               if redirect.contents === "always" {
-                Utils.replaceRootHref(url, redirectionFlags)
+                Utils.replaceRootHref(url, redirectionFlags, ~logger)->ignore
               }
               onSubmitResponse(
                 mountedIframeRef,
@@ -1104,11 +1106,14 @@ let make = (
             )
             ->then(json => json->handleRetrievePaymentResponse)
             ->catch(err => {
-              if redirect.contents === "always" {
-                Utils.replaceRootHref(
-                  redirectUrl->JSON.Decode.string->Option.getOr(""),
-                  redirectionFlags,
-                )
+              if (
+                redirect.contents === "always" &&
+                  Utils.replaceRootHref(
+                    redirectUrl->JSON.Decode.string->Option.getOr(""),
+                    redirectionFlags,
+                    ~logger,
+                  )
+              ) {
                 resolve(JSON.Encode.null)
               } else {
                 onSubmitResponse(

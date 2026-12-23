@@ -743,10 +743,11 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
 
                     let submitSuccessfulValue = val->JSON.Decode.bool->Option.getOr(false)
 
-                    if isSdkButton && submitSuccessfulValue {
-                      Utils.replaceRootHref(returnUrl, redirectionFlags)
-                    } else if submitSuccessfulValue && redirect === "always" {
-                      Utils.replaceRootHref(returnUrl, redirectionFlags)
+                    if submitSuccessfulValue && (isSdkButton || redirect === "always") {
+
+                      if !Utils.replaceRootHref(returnUrl, redirectionFlags, ~logger) {
+                        resolveOnce(data)
+                      }
                     } else if !submitSuccessfulValue {
                       resolveOnce(json)
                     } else {
@@ -1017,7 +1018,9 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
                 )
                 let url = decodedData->getString("return_url", "/")
                 if val->JSON.Decode.bool->Option.getOr(false) && url !== "/" {
-                  Utils.replaceRootHref(url, redirectionFlags)
+                  if !Utils.replaceRootHref(url, redirectionFlags, ~logger) {
+                    resolve(json)
+                  }
                 } else {
                   resolve(json)
                 }

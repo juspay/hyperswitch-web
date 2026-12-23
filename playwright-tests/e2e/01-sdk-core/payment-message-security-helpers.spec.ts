@@ -5,6 +5,7 @@ import {
   isExpectedSender,
   httpUrl,
   isReturnDestination,
+  isSafeNavigationUrl,
 } from "../../../src/Utilities/PaymentMessageSecurity.bs.js";
 
 test.describe("Payment message security helpers @hermetic-only", () => {
@@ -63,6 +64,58 @@ test.describe("Payment message security helpers @hermetic-only", () => {
     expect(httpUrl("http://localhost:9160/return")?.origin).toBe(
       "http://localhost:9160",
     );
+  });
+
+  test("SDK redirects block script and local-content schemes and unparseable URLs", () => {
+    const base = "https://merchant.example/checkout/pay";
+    for (const url of [
+      "javascript:alert(1)",
+      "JaVaScRiPt:alert(1)",
+      " javascript:alert(1)",
+      "\u0000javascript:alert(1)",
+      "\u001fjavascript:alert(1)",
+      "java\tscript:alert(1)",
+      "java\nscript:alert(1)",
+      "javascript\r:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "blob:https://merchant.example/0f1e2d",
+      "file:///etc/passwd",
+      "http://[",
+      "https://",
+    ]) {
+      expect(isSafeNavigationUrl(url, base), JSON.stringify(url)).toBe(false);
+    }
+  });
+
+  test("SDK redirects still allow http(s), relative URLs, an empty string and app deep links", () => {
+    const base = "https://merchant.example/checkout/pay";
+    for (const url of [
+      "https://merchant.example/return?status=succeeded",
+      "https://acs.bank.example/3ds",
+      "http://localhost:9160/return",
+      "/return",
+      "return",
+      "?status=succeeded",
+      "#done",
+      "",
+      "myapp://checkout/done",
+      "upi://pay?pa=merchant@upi",
+      "intent://pay#Intent;scheme=upi;end",
+      "myapp://user@host/x",
+      "https://user:pw@staging.example/return",
+      // Lookalikes are relative paths, so they never run as script.
+      "javascript%3Aalert(1)",
+    ]) {
+      expect(isSafeNavigationUrl(url, base), JSON.stringify(url)).toBe(true);
+    }
+    // Browsers keep a page's credentials in document.baseURI, so relative URLs inherit them.
+    for (const url of ["/return", "?a=1", ""]) {
+      expect(
+        isSafeNavigationUrl(url, "https://user:pw@staging.example/pay"),
+        JSON.stringify(url),
+      ).toBe(true);
+    }
   });
 
   test("CVC completion preserves the configured destination while allowing payment query parameters", () => {

@@ -384,7 +384,7 @@ let rec intentCall = (
   )
   let handleOpenUrl = url => {
     if isPaymentSession && mode != CardCVCElement {
-      replaceRootHref(url, redirectionFlags)
+      replaceRootHref(url, redirectionFlags, ~logger=?optLogger)->ignore
     } else {
       openUrl(url)
     }
