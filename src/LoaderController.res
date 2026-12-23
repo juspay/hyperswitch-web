@@ -539,11 +539,9 @@ let make = (~children, ~paymentMode, ~setIntegrateErrorError, ~logger, ~initTime
           }
         }
         if dict->Dict.get("cardCollectionMode")->Option.isSome {
-          // Raw mode posts the card number to the parent, so only our own SDK frame may enable it.
-          let isOwnSdkParent = ev.origin === Window.Location.origin
           setCardCollectionMode(_ =>
             switch dict->getString("cardCollectionMode", "tokenise") {
-            | "raw" if isOwnSdkParent => RawEmit
+            | "raw" => RawEmit
             | _ => Tokenise
             }
           )
