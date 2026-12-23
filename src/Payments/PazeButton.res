@@ -14,6 +14,7 @@ let make = (~token: SessionsType.token) => {
   let options = Jotai.useAtomValue(optionAtom)
   let emitter = SubscriptionEventHooks.useSubscriptionEventEmitter()
   let setIsShowOrPayUsing = Jotai.useSetAtom(isShowOrPayUsing)
+  let setAreOneClickWalletsRendered = Jotai.useSetAtom(areOneClickWalletsRendered)
   let loggerState = Jotai.useAtomValue(loggerAtom)
   let isManualRetryEnabled = Jotai.useAtomValue(isManualRetryEnabled)
   let intent = PaymentHelpers.usePaymentIntent(~isOneClickWallet=true, Some(loggerState), Paze)
@@ -24,6 +25,14 @@ let make = (~token: SessionsType.token) => {
   let (showLoader, setShowLoader) = React.useState(() => false)
   let isTestMode = Jotai.useAtomValue(JotaiAtoms.isTestMode)
   let {country, state, pinCode} = PaymentUtils.useNonPiiAddressData()
+
+  React.useEffect0(() => {
+    setAreOneClickWalletsRendered(prev => {
+      ...prev,
+      isPaze: true,
+    })
+    None
+  })
 
   let onClick = _ => {
     LoggerUtils.logConfirmTriggered(
