@@ -66,6 +66,16 @@ let logElementLoading = (~logger: HyperLoggerTypes.loggerMake, ~componentType) =
   )
 }
 
+let logElementRendered = (~logger: HyperLoggerTypes.loggerMake, ~componentType) => {
+  let eventName: HyperLoggerTypes.eventName = ELEMENT_RENDERED
+  logger.setLogInfo(
+    ~value=[
+      ("componentType", componentType->JSON.Encode.string),
+    ]->CommonUtils.getJsonStringFromArrayOfJson,
+    ~eventName,
+  )
+}
+
 let logInputChangeInfo = (text, logger: HyperLoggerTypes.loggerMake) => {
   logger.setLogInfo(~value=text, ~eventName=INPUT_FIELD_CHANGED)
 }

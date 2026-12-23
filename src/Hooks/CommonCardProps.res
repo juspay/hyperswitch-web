@@ -9,6 +9,7 @@ let useCardForm = (
   ~logControlEvents=true,
   ~enableExternalCardSupport=false,
   ~cardBrandOverride="",
+  ~blurOnComplete=true,
 ) => {
   let {localeString} = Jotai.useAtomValue(configAtom)
   let cardScheme = Jotai.useAtomValue(cardBrand)
@@ -117,13 +118,14 @@ let useCardForm = (
 
   React.useEffect(() => {
     if (
+      blurOnComplete &&
       cvcNumberInRange(cvcNumber, cardBrandForCvc)->Array.includes(true) &&
-        cvcNumber->String.length == maxCVCLength
+      cvcNumber->String.length == maxCVCLength
     ) {
       blurRef(cvcRef)
     }
     None
-  }, (cvcNumber, cardNumber))
+  }, (cvcNumber, cardNumber, blurOnComplete))
 
   React.useEffect(() => {
     setCvcNumber(_ => "")
@@ -169,7 +171,11 @@ let useCardForm = (
     setCardValid(clearValue, cardBrand, setIsCardValid)
 
     if focusCardValid(clearValue, cardBrand) && isCardSupportedAndValid {
-      handleInputFocus(~currentRef=cardRef, ~destinationRef=expiryRef)
+      handleInputFocus(
+        ~currentRef=cardRef,
+        ~destinationRef=expiryRef,
+        ~blurWhenNoDestination=blurOnComplete,
+      )
     }
     if card->String.length > 6 && cardBrand->pincodeVisibility {
       setDisplayPincode(_ => true)
@@ -193,7 +199,11 @@ let useCardForm = (
     logInputChangeInfo("cardExpiry", logger)
     let formattedExpiry = val->CardValidations.formatCardExpiryNumber
     if isExipryValid(formattedExpiry) {
-      handleInputFocus(~currentRef=expiryRef, ~destinationRef=cvcRef)
+      handleInputFocus(
+        ~currentRef=expiryRef,
+        ~destinationRef=cvcRef,
+        ~blurWhenNoDestination=blurOnComplete,
+      )
       CardUtils.emitExpiryDate(formattedExpiry, ~targetOrigin=parentURL)
     }
     setExpiryValid(formattedExpiry, setIsExpiryValid)

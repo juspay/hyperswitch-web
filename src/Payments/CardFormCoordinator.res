@@ -221,6 +221,12 @@ let make = () => {
     ->Array.filterMap(problem => problem)
     ->Array.join(", ")
 
+  let postToField = (~fieldName, ~kind) =>
+    SadPortRegistry.postFrame(
+      ~key=portKey(~groupId, ~fieldName),
+      CardFormPortProtocol.makePortFrame(~kind, ~payload=true->JSON.Encode.bool),
+    )
+
   let relayDetectedBrandToCvc = (brand: string) =>
     SadPortRegistry.postFrame(
       ~key=portKey(~groupId, ~fieldName="cardCvc"),
@@ -300,16 +306,13 @@ let make = () => {
                 let prevReady = prevFocusReadyRef.current->Dict.get(fieldName)->Option.getOr(false)
                 prevFocusReadyRef.current->Dict.set(fieldName, focusReady)
                 if focusReady && !prevReady {
+                  postToField(~fieldName, ~kind=CardFormPortProtocol.kindDoBlur)->ignore
                   CardFormShared.nextFieldFor(fieldName)->Option.forEach(
-                    nextFieldName => {
-                      SadPortRegistry.postFrame(
-                        ~key=portKey(~groupId, ~fieldName=nextFieldName),
-                        CardFormPortProtocol.makePortFrame(
-                          ~kind=CardFormPortProtocol.kindDoFocus,
-                          ~payload=true->JSON.Encode.bool,
-                        ),
-                      )->ignore
-                    },
+                    nextFieldName =>
+                      postToField(
+                        ~fieldName=nextFieldName,
+                        ~kind=CardFormPortProtocol.kindDoFocus,
+                      )->ignore,
                   )
                 }
               }
