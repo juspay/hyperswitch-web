@@ -161,7 +161,9 @@ module Location = {
   external documentHref: document => string = "href"
 }
 
-@val @scope("self") external selfOrigin: string = "origin"
+@val @scope("self") external selfOriginValue: Nullable.t<string> = "origin"
+// self.origin is missing before Safari 11.1.
+let selfOrigin = selfOriginValue->Nullable.toOption->Option.getOr(Location.origin)
 
 module Top = {
   module Location = {

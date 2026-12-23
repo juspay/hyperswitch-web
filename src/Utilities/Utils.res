@@ -41,12 +41,14 @@ let pendingParentMessages: ref<array<array<(string, JSON.t)>>> = ref([])
 let maxPendingParentMessages = 100
 let hasWarnedPendingOverflow = ref(false)
 
-let parentOriginFromUrl = try {
-  URLModule.makeUrl(Window.Location.href).searchParams.get("parentOrigin")
-  ->Nullable.toOption
-  ->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
-} catch {
-| _ => None
+let urlParentOrigin: ref<option<string>> = ref(None)
+
+let flushPendingParentMessages = origin => {
+  let pending = pendingParentMessages.contents
+  pendingParentMessages := []
+  pending->Array.forEach(messageArr =>
+    iframeParent->messageWindow(~targetOrigin=origin, messageArr)
+  )
 }
 
 let pinParentOrigin = origin =>
@@ -54,20 +56,24 @@ let pinParentOrigin = origin =>
     pinnedParentOrigin.contents->Option.isNone && PaymentMessageSecurity.isConcreteOrigin(origin)
   ) {
     pinnedParentOrigin := Some(origin)
-    let pending = pendingParentMessages.contents
-    pendingParentMessages := []
-    pending->Array.forEach(messageArr =>
-      iframeParent->messageWindow(~targetOrigin=origin, messageArr)
-    )
+    flushPendingParentMessages(origin)
   }
 
-let isMountAnnouncement = messageArr =>
-  switch messageArr {
-  | [(key, value)] =>
-    PaymentMessageSecurity.mountAnnouncementKeys->Array.includes(key) &&
-      value->JSON.Decode.bool === Some(true)
-  | _ => false
+// Called only by SDK frames (Index.res), never by loader code on the merchant page.
+// The loader puts its origin in the iframe URL. A forged value only stops delivery.
+let readParentOriginFromUrl = () => {
+  let origin = try {
+    URLModule.makeUrl(Window.Location.href).searchParams.get("parentOrigin")
+    ->Nullable.toOption
+    ->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
+  } catch {
+  | _ => None
   }
+  origin->Option.forEach(origin => {
+    urlParentOrigin := Some(origin)
+    flushPendingParentMessages(origin)
+  })
+}
 
 let queueParentMessage = messageArr => {
   if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
@@ -81,17 +87,15 @@ let queueParentMessage = messageArr => {
 }
 
 let messageParentWindow = (~targetOrigin=?, messageArr) => {
-  let explicitOrigin = targetOrigin->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
-  switch explicitOrigin->Option.orElse(pinnedParentOrigin.contents) {
+  let knownOrigin =
+    targetOrigin
+    ->Option.filter(PaymentMessageSecurity.isConcreteOrigin)
+    ->Option.orElse(pinnedParentOrigin.contents)
+    ->Option.orElse(urlParentOrigin.contents)
+  switch knownOrigin {
   | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
   | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
-  | None =>
-    switch parentOriginFromUrl {
-    // The loader puts its origin in the iframe URL. A forged value only stops delivery.
-    | Some(targetOrigin) if isMountAnnouncement(messageArr) =>
-      iframeParent->messageWindow(~targetOrigin, messageArr)
-    | _ => queueParentMessage(messageArr)
-    }
+  | None => queueParentMessage(messageArr)
   }
 }
 
@@ -140,7 +144,7 @@ let handleOnConfirmPostMessage = (~targetOrigin=?, ~isOneClick=false) => {
   messageParentWindow([(message, true->JSON.Encode.bool)], ~targetOrigin?)
 }
 
-// The top window shares the parent's origin, as it only accepts this from its own SDK frames.
+// Delivered only if the top window has the parent's origin. A cross-origin top ignores it anyway.
 let handleBeforeRedirectPostMessage = () => {
   messageTopWindow(
     [("disableBeforeUnloadEventListener", true->JSON.Encode.bool)],

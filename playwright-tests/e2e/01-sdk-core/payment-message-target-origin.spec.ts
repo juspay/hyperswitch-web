@@ -1,7 +1,12 @@
 import type { Frame, Page } from "@playwright/test";
 import type { Hermetic } from "../../fixtures/hermetic";
-import { test, expect, paymentBody, SDK_URL } from "../../fixtures";
-import { mountAnnouncementKeys } from "../../../src/Utilities/PaymentMessageSecurity.bs.js";
+import {
+  test,
+  expect,
+  paymentBody,
+  stripeCards,
+  SDK_URL,
+} from "../../fixtures";
 
 type SentMessage = { targetOrigin: string; keys: string[]; type?: unknown };
 
@@ -19,10 +24,6 @@ const queuedAtMountKey = "applePayMounted";
 // posts its own status messages to "*" on the merchant page.
 const isDevServerMessage = (message: SentMessage) =>
   typeof message.type === "string" && message.type.startsWith("webpack");
-
-const isMountAnnouncement = (message: SentMessage) =>
-  message.keys.length === 1 &&
-  (mountAnnouncementKeys as string[]).includes(message.keys[0]);
 
 const sdkFrameUrl = (query: string) => `${SDK_URL}/index.html?${query}`;
 
@@ -154,11 +155,11 @@ async function mountPaymentElement(
 const sentMessages = (merchant: Frame) =>
   merchant.evaluate(() => window.sentMessages);
 
-function expectNothingSentToWildcard(messages: SentMessage[]) {
-  const wildcard = messages.filter(
-    (m) => m.targetOrigin === "*" && !isDevServerMessage(m),
-  );
-  expect(wildcard.map((m) => m.keys.join(", "))).toEqual([]);
+function expectAllSentTo(messages: SentMessage[], origin: string) {
+  const targets = messages
+    .filter((m) => !isDevServerMessage(m))
+    .map((m) => m.targetOrigin);
+  expect(new Set(targets)).toEqual(new Set([origin]));
 }
 
 async function mountUninitializedSdkFrame(merchant: Frame, src: string) {
@@ -253,19 +254,39 @@ test.describe("Payment message target origin @hermetic-only", () => {
     );
     await waitForMessage(merchant, "iframeMounted");
     await waitForMessage(merchant, "preMountLoaderIframeMountedCallback");
-    const mountFlags = (await sentMessages(merchant)).filter(
-      isMountAnnouncement,
-    );
-    expect(new Set(mountFlags.map((m) => m.targetOrigin))).toEqual(
-      new Set([sdkOrigin]),
-    );
-
-    await initializeSdkFrame(merchant, `#orca-payment-element-iframeRef-${id}`);
-    await expectQueuedMessageFlushedToMerchantOrigin(merchant);
-    expectNothingSentToWildcard(await sentMessages(merchant));
+    await waitForMessage(merchant, "applePayMounted");
+    expectAllSentTo(await sentMessages(merchant), sdkOrigin);
   });
 
-  test("an uninitialized SDK frame holds data until the parent initializes it", async ({
+  // The vault iframe and its parent SDK frame share the SDK origin, so the
+  // test can see where the vault's messages go once it is initialized.
+  test("messages after init go only to the parent origin", async ({
+    checkout,
+    page,
+    sdk,
+  }) => {
+    await checkout.open({ body: paymentBody(), waitForReady: true });
+    const paymentFrame = page
+      .frames()
+      .find((f) => f.url().includes("componentName=payment&"))!;
+    await recordSentMessages(paymentFrame);
+
+    await sdk.enterCardDetails(stripeCards.successCard);
+    await sdk.submit();
+
+    const afterInitKeys = ["focus", "blur", "expiryDate", "cardStateUpdate"];
+    for (const key of afterInitKeys) {
+      await waitForMessage(paymentFrame, key);
+    }
+    const messages = (await sentMessages(paymentFrame)).filter(
+      (m) => !isDevServerMessage(m),
+    );
+    expect(new Set(messages.map((m) => m.targetOrigin))).toEqual(
+      new Set([sdkOrigin]),
+    );
+  });
+
+  test("a frame with parentOrigin sends to that origin before init", async ({
     page,
     checkout,
   }) => {
@@ -278,21 +299,33 @@ test.describe("Payment message target origin @hermetic-only", () => {
       ),
     );
     await waitForMessage(merchant, "iframeMounted");
-
-    const beforeInit = await sentMessages(merchant);
-    expectNothingSentToWildcard(beforeInit);
-    expect(
-      beforeInit.filter(
-        (m) => !isDevServerMessage(m) && !isMountAnnouncement(m),
-      ),
-    ).toEqual([]);
-
-    await initializeSdkFrame(merchant, "#uninitialized-sdk");
-    await expectQueuedMessageFlushedToMerchantOrigin(merchant);
-    expectNothingSentToWildcard(await sentMessages(merchant));
+    await waitForMessage(merchant, "applePayMounted");
+    expectAllSentTo(await sentMessages(merchant), sdkOrigin);
   });
 
-  test("a frame without parentOrigin holds its mount flag until the parent initializes it", async ({
+  test("a forged parentOrigin only stops delivery", async ({
+    page,
+    checkout,
+  }) => {
+    await checkout.open({ body: paymentBody(), waitForReady: true });
+    const merchant = await openMerchantOnSdkOrigin(
+      page,
+      "target-origin-forged",
+    );
+    const forgedOrigin = "https://forged.example";
+    await mountUninitializedSdkFrame(
+      merchant,
+      sdkFrameUrl(
+        `componentName=payment&parentOrigin=${encodeURIComponent(forgedOrigin)}`,
+      ),
+    );
+    await waitForMessage(merchant, "iframeMounted");
+    await waitForMessage(merchant, "applePayMounted");
+    // The browser drops these: the real parent is not forged.example.
+    expectAllSentTo(await sentMessages(merchant), forgedOrigin);
+  });
+
+  test("a frame without parentOrigin holds its messages until the parent initializes it", async ({
     page,
     checkout,
   }) => {
@@ -313,11 +346,7 @@ test.describe("Payment message target origin @hermetic-only", () => {
       })
       .toBe(true);
     await expectQueuedMessageFlushedToMerchantOrigin(merchant);
-    const mountFlags = (await sentMessages(merchant)).filter(
-      isMountAnnouncement,
-    );
-    expect(mountFlags.map((m) => m.targetOrigin)).toEqual([sdkOrigin]);
-    expectNothingSentToWildcard(await sentMessages(merchant));
+    expectAllSentTo(await sentMessages(merchant), sdkOrigin);
   });
 
   // location.origin is "null" in a srcdoc frame, but the frame keeps its
@@ -357,13 +386,7 @@ test.describe("Payment message target origin @hermetic-only", () => {
     );
 
     await waitForMessage(merchant, "iframeMounted");
-    const mountFlags = (await sentMessages(merchant)).filter(
-      isMountAnnouncement,
-    );
-    expect(new Set(mountFlags.map((m) => m.targetOrigin))).toEqual(
-      new Set([sdkOrigin]),
-    );
-    expectNothingSentToWildcard(await sentMessages(merchant));
+    expectAllSentTo(await sentMessages(merchant), sdkOrigin);
   });
 
   test("a srcdoc merchant frame opens the payment loader", async ({

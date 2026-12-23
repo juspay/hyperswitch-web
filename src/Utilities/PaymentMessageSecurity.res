@@ -94,11 +94,3 @@ let isReturnDestination = (~url, ~returnUrl) =>
     valid.contents
   | _ => false
   }
-
-let mountAnnouncementKeys = [
-  "iframeMounted",
-  "iframeMountedCallback",
-  "driverMounted",
-  "preMountLoaderIframeMountedCallback",
-  "preMountLoaderIframeUnMount",
-]
