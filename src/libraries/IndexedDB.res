@@ -2,6 +2,7 @@ type openDBRequest
 type db
 type transaction
 type objectStore
+type objectStoreNames
 type request<'a>
 type event
 
@@ -17,7 +18,13 @@ module OpenDBRequest = {
   @get external result: openDBRequest => db = "result"
 }
 
+module ObjectStoreNames = {
+  @send external contains: (objectStoreNames, string) => bool = "contains"
+}
+
 module DB = {
+  @get external objectStoreNames: db => objectStoreNames = "objectStoreNames"
+  @send external deleteObjectStore: (db, string) => unit = "deleteObjectStore"
   @send external createObjectStore: (db, string, 'options) => objectStore = "createObjectStore"
   @send external transaction: (db, array<string>, string) => transaction = "transaction"
   @send external close: db => unit = "close"
@@ -71,12 +78,15 @@ let getErrorMessageFromEvent = event => {
 }
 
 let openDBAndGetRequest = (~dbName, ~objectStoreName) => {
-  let request = IndexedDB.instance->IndexedDB.open_(dbName, 1)
+  let request = IndexedDB.instance->IndexedDB.open_(dbName, 2)
 
   request->OpenDBRequest.onupgradeneeded(event => {
     let db = getDbFromEvent(event)
-    let _ =
-      db->DB.createObjectStore(objectStoreName, {"keyPath": "timestamp", "autoIncrement": true})
+
+    if db->DB.objectStoreNames->ObjectStoreNames.contains(objectStoreName) {
+      db->DB.deleteObjectStore(objectStoreName)
+    }
+    let _ = db->DB.createObjectStore(objectStoreName, {"autoIncrement": true})
   })
 
   request

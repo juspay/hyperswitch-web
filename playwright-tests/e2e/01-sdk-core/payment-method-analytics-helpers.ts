@@ -220,7 +220,7 @@ export async function openAnalyticsCheckout(
   const flush = () =>
     frame.evaluate(async () => {
       // Exercise the logger's real flush path so assertions include buffered updates.
-      window.dispatchEvent(new Event("beforeunload"));
+      window.dispatchEvent(new Event("pagehide"));
       await (window as any).analyticsBarrier();
     });
   const waitMethods = async (count: number) => {

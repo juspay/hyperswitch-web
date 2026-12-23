@@ -56,6 +56,7 @@ let querySelectorAll = selector => querySelectorAllNodes(selector)->nodeListToAr
 @module("/package.json") @val external packageJson: packageJson = "default"
 @val @scope("document") external body: body = "body"
 @val @scope("document") external head: Dom.element = "head"
+@val @scope("document") external visibilityState: string = "visibilityState"
 @send external appendChildElement: (Dom.element, Dom.element) => unit = "appendChild"
 @send external setAttribute: (Dom.element, string, string) => unit = "setAttribute"
 @send external showPopover: Dom.element => unit = "showPopover"

@@ -320,7 +320,7 @@ async function flushLogs(page: Page) {
   for (const frame of page.frames())
     await frame
       .evaluate(async () => {
-        window.dispatchEvent(new Event("beforeunload"));
+        window.dispatchEvent(new Event("pagehide"));
         await (window as any).identityBarrier();
       })
       .catch(() => {});
