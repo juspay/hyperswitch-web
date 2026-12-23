@@ -267,6 +267,7 @@ let make = (
           sendLogs()
         }
       )
+      ->Promise.catch(_ => Promise.resolve())
       ->ignore
     } else if mainLogFile->Array.length > 0 && timeOut.contents->Option.isNone {
       timeOut := Some(setTimeout(sendLogs, 2000))
