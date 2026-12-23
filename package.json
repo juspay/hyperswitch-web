@@ -148,6 +148,10 @@
     },
     "html-minifier-terser": {
       "terser": "^5.51.3"
+    },
+    "renderkid": {
+      "css-select": "^7.0.0",
+      "htmlparser2": "^12.0.0"
     }
   },
   "resolutions": {
@@ -163,6 +167,8 @@
     "**/webpack-bundle-analyzer/**/ws": "^7.5.14",
     "**/terser-webpack-plugin/**/terser": "^5.51.3",
     "**/minimizer-webpack-plugin/**/terser": "^5.51.3",
-    "**/html-minifier-terser/**/terser": "^5.51.3"
+    "**/html-minifier-terser/**/terser": "^5.51.3",
+    "**/renderkid/css-select": "^7.0.0",
+    "**/renderkid/htmlparser2": "^12.0.0"
   }
 }
