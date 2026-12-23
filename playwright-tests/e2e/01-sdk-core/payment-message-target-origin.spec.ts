@@ -18,43 +18,12 @@ declare global {
 
 const sdkOrigin = new URL(SDK_URL).origin;
 
-const queuedAtMountKey = "applePayMounted";
-
 // The dev build of HyperLoader includes webpack's dev-server client, which
 // posts its own status messages to "*" on the merchant page.
 const isDevServerMessage = (message: SentMessage) =>
   typeof message.type === "string" && message.type.startsWith("webpack");
 
 const sdkFrameUrl = (query: string) => `${SDK_URL}/index.html?${query}`;
-
-// The merchant page shares the SDK origin, so SDK frames call this page's own
-// postMessage and the test can see the target origin of every message.
-async function initializeSdkFrame(merchant: Frame, selector: string) {
-  await merchant.evaluate(
-    ({ selector, sdkOrigin }) => {
-      const frame = document.querySelector(selector) as HTMLIFrameElement;
-      frame.contentWindow!.postMessage(
-        JSON.stringify({ paymentElementCreate: false }),
-        sdkOrigin,
-      );
-    },
-    { selector, sdkOrigin },
-  );
-}
-
-async function expectQueuedMessageFlushedToMerchantOrigin(merchant: Frame) {
-  await expect
-    .poll(async () =>
-      (await sentMessages(merchant)).some((m) =>
-        m.keys.includes(queuedAtMountKey),
-      ),
-    )
-    .toBe(true);
-  const flushed = (await sentMessages(merchant)).filter((m) =>
-    m.keys.includes(queuedAtMountKey),
-  );
-  expect(flushed.map((m) => m.targetOrigin)).toEqual([sdkOrigin]);
-}
 
 async function waitForMessage(merchant: Frame, key: string) {
   await expect
@@ -64,6 +33,8 @@ async function waitForMessage(merchant: Frame, key: string) {
     .toBe(true);
 }
 
+// The merchant page shares the SDK origin, so SDK frames call this page's own
+// postMessage and the test can see the target origin of every message.
 async function openMerchantOnSdkOrigin(page: Page, id: string): Promise<Frame> {
   const url = `${SDK_URL}/${id}.html`;
   await page.route(url, (route) =>
@@ -325,28 +296,23 @@ test.describe("Payment message target origin @hermetic-only", () => {
     expectAllSentTo(await sentMessages(merchant), forgedOrigin);
   });
 
-  test("a frame without parentOrigin holds its messages until the parent initializes it", async ({
+  test("a frame without parentOrigin sends nothing before init", async ({
     page,
     checkout,
   }) => {
     await checkout.open({ body: paymentBody(), waitForReady: true });
     const merchant = await openMerchantOnSdkOrigin(page, "target-origin-bare");
+    const warned = page.waitForEvent("console", (m) =>
+      m.text().includes("Parent origin unknown"),
+    );
     await mountUninitializedSdkFrame(
       merchant,
       sdkFrameUrl("componentName=payment"),
     );
-
-    // The frame may not be listening yet, so repeat the init until it answers.
-    await expect
-      .poll(async () => {
-        await initializeSdkFrame(merchant, "#uninitialized-sdk");
-        return (await sentMessages(merchant)).some((m) =>
-          m.keys.includes("iframeMounted"),
-        );
-      })
-      .toBe(true);
-    await expectQueuedMessageFlushedToMerchantOrigin(merchant);
-    expectAllSentTo(await sentMessages(merchant), sdkOrigin);
+    await warned;
+    expect(
+      (await sentMessages(merchant)).filter((m) => !isDevServerMessage(m)),
+    ).toEqual([]);
   });
 
   // location.origin is "null" in a srcdoc frame, but the frame keeps its

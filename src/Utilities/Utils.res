@@ -37,26 +37,14 @@ let messageTopWindow = (~targetOrigin, messageArr) => {
 
 let pinnedParentOrigin: ref<option<string>> = ref(None)
 
-let pendingParentMessages: ref<array<array<(string, JSON.t)>>> = ref([])
-let maxPendingParentMessages = 100
-let hasWarnedPendingOverflow = ref(false)
-
 let urlParentOrigin: ref<option<string>> = ref(None)
-
-let flushPendingParentMessages = origin => {
-  let pending = pendingParentMessages.contents
-  pendingParentMessages := []
-  pending->Array.forEach(messageArr =>
-    iframeParent->messageWindow(~targetOrigin=origin, messageArr)
-  )
-}
+let hasWarnedUnknownParentOrigin = ref(false)
 
 let pinParentOrigin = origin =>
   if (
     pinnedParentOrigin.contents->Option.isNone && PaymentMessageSecurity.isConcreteOrigin(origin)
   ) {
     pinnedParentOrigin := Some(origin)
-    flushPendingParentMessages(origin)
   }
 
 // Called only by SDK frames (Index.res), never by loader code on the merchant page.
@@ -69,21 +57,7 @@ let readParentOriginFromUrl = () => {
   } catch {
   | _ => None
   }
-  origin->Option.forEach(origin => {
-    urlParentOrigin := Some(origin)
-    flushPendingParentMessages(origin)
-  })
-}
-
-let queueParentMessage = messageArr => {
-  if pendingParentMessages.contents->Array.length >= maxPendingParentMessages {
-    pendingParentMessages.contents->Array.shift->ignore
-    if !hasWarnedPendingOverflow.contents {
-      hasWarnedPendingOverflow := true
-      Console.warn("Parent origin not established: dropping the oldest queued messages")
-    }
-  }
-  pendingParentMessages.contents->Array.push(messageArr)
+  urlParentOrigin := origin
 }
 
 let messageParentWindow = (~targetOrigin=?, messageArr) => {
@@ -95,7 +69,11 @@ let messageParentWindow = (~targetOrigin=?, messageArr) => {
   switch knownOrigin {
   | Some(targetOrigin) => iframeParent->messageWindow(~targetOrigin, messageArr)
   | None if iframeParent === window => window->messageWindow(~targetOrigin="/", messageArr)
-  | None => queueParentMessage(messageArr)
+  | None =>
+    if !hasWarnedUnknownParentOrigin.contents {
+      hasWarnedUnknownParentOrigin := true
+      Console.warn("Parent origin unknown: messages to the parent are dropped until init")
+    }
   }
 }
 
