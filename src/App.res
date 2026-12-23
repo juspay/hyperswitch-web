@@ -76,6 +76,7 @@ let make = () => {
             if dict->Dict.toArray->Array.length > 0 {
               Utils.generateStyleSheet("", dict, "mystyle")
             }
+            StyleSanitizer.logIgnored(~logger)
           }
         | None => ()
         }

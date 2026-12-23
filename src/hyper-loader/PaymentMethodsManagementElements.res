@@ -37,6 +37,8 @@ let make = (
     let logger = logger->Option.getOr(LoggerUtils.defaultLoggerConfig)
     let savedPaymentElement = Dict.make()
     let localOptions = options->JSON.Decode.object->Option.getOr(Dict.make())
+    let logAppearance = AppearanceLogger.make(~logger)
+    localOptions->logAppearance(~trigger="create")
 
     let endpoint = ApiEndpoint.getApiEndPoint(~publishableKey)
 
@@ -177,6 +179,7 @@ let make = (
     }
     let update = newOptions => {
       let newOptionsDict = newOptions->getDictFromJson
+      newOptionsDict->logAppearance(~trigger="update")
       switch newOptionsDict->Dict.get("locale") {
       | Some(val) => localOptions->Dict.set("locale", val)
       | None => ()

@@ -632,6 +632,8 @@ let apiEventInitMapper = (eventName: HyperLoggerTypes.eventName): option<
   | USER_INTERACTED
   | PAYMENT_CONFIRM_TRIGGERED
   | CONFIRM_NEXT_ACTION
+  | APPEARANCE_PROVIDED
+  | APPEARANCE_STYLE_IGNORED
   | CLIENT_LIST_CALL_INIT =>
     None
   }

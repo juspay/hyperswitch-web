@@ -42,6 +42,8 @@ let make = (
     let savedPaymentElement = Dict.make()
     let makeEventListenerTracker = LoggerUtils.makeEventListenerTrackerFactory(~logger)
     let localOptions = options->JSON.Decode.object->Option.getOr(Dict.make())
+    let logAppearance = AppearanceLogger.make(~logger)
+    localOptions->logAppearance(~trigger="create")
 
     let endpoint = ApiEndpoint.getApiEndPoint(~publishableKey)
     let redirect = ref("if_required")
@@ -385,6 +387,7 @@ let make = (
     }
     let update = newOptions => {
       let newOptionsDict = newOptions->getDictFromJson
+      newOptionsDict->logAppearance(~trigger="update")
       switch newOptionsDict->Dict.get("locale") {
       | Some(val) => localOptions->Dict.set("locale", val)
       | None => ()

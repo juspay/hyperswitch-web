@@ -168,6 +168,7 @@ let make = (
   let customerId = sdkAuth.customerId->Option.getOr("")
 
   let locale = optionsDict->getString("locale", "auto")
+  optionsDict->AppearanceLogger.make(~logger)(~trigger="create")
   let groupAppearance =
     optionsDict->Dict.get("appearance")->Option.getOr(Dict.make()->JSON.Encode.object)
 

@@ -137,6 +137,8 @@ type eventName =
   | USER_INTERACTED
   | PAYMENT_CONFIRM_TRIGGERED
   | CONFIRM_NEXT_ACTION
+  | APPEARANCE_PROVIDED
+  | APPEARANCE_STYLE_IGNORED
 
 type maskableDetails = Email | CardDetails
 type source = Loader | Elements(CardThemeType.mode) | Headless

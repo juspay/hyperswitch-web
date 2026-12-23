@@ -501,32 +501,31 @@ let cvcNumberInRange = (val, cardBrand) => {
   cvcLengthInRange
 }
 let generateFontsLink = (fonts: array<CardThemeType.fonts>) => {
-  if fonts->Array.length > 0 {
-    fonts
-    ->Array.map(item =>
-      if item.cssSrc != "" {
-        let link = document["createElement"]("link")
-        link["href"] = item.cssSrc
-        link["rel"] = "stylesheet"
-        document["body"]["appendChild"](link)
-      } else if item.family != "" && item.src != "" {
-        let newStyle = document["createElement"]("style")
-        newStyle["appendChild"](
-          document["createTextNode"](
-            `\
+  fonts
+  ->Array.filterMap(font => font->StyleSanitizer.sanitizeFont(~sdkUrl=Window.Location.href))
+  ->Array.forEach(font =>
+    if font.cssSrc != "" {
+      let link = document["createElement"]("link")
+      link["href"] = font.cssSrc
+      link["rel"] = "stylesheet"
+      document["body"]["appendChild"](link)
+    } else {
+      let fontWeight = font.weight === "" ? "" : `font-weight: ${font.weight};`
+      let newStyle = document["createElement"]("style")
+      newStyle["appendChild"](
+        document["createTextNode"](
+          `\
 @font-face {\
-    font-family: "${item.family}";\
-    src: url(${item.src});\
-    font-weight: "${item.weight}";\
+    font-family: "${font.family}";\
+    src: url("${font.src}");\
+    ${fontWeight}\
 }\
 `,
-          ),
-        )->ignore
-        document["body"]["appendChild"](newStyle)
-      }
-    )
-    ->ignore
-  }
+        ),
+      )->ignore
+      document["body"]["appendChild"](newStyle)
+    }
+  )
 }
 
 let maxCardLength = cardBrand => {
