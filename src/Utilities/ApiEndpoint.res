@@ -4,9 +4,18 @@ let sdkDomainUrl = `${GlobalVars.sdkUrl}${GlobalVars.repoPublicPath}`
 
 let apiEndPoint: ref<option<string>> = ref(None)
 
-let setApiEndPoint = str => {
-  apiEndPoint := Some(str)
-}
+let loopbackHosts = ["localhost", "127.0.0.1", "[::1]"]
+
+let isValidEndPoint = endpoint =>
+  PaymentMessageSecurity.httpUrl(endpoint)->Option.mapOr(false, parsed =>
+    parsed.protocol === "https:" ||
+      (!GlobalVars.isProd && loopbackHosts->Array.includes(parsed.hostname))
+  )
+
+let setApiEndPoint = endpoint =>
+  if isValidEndPoint(endpoint) {
+    apiEndPoint := Some(endpoint)
+  }
 
 let getFullscreenIframeUrl = (~sdkDomain=sdkDomainUrl, ~fullscreenType) => {
   let fullscreenType = fullscreenType === "" ? "fullscreen" : fullscreenType
@@ -26,6 +35,16 @@ let getApiEndPoint = (~publishableKey="", ~isConfirmCall=false) => {
     GlobalVars.isProd && testMode ? "https://beta.hyperswitch.io/api" : backendEndPoint
   }
 }
+
+let applyCustomBackendUrl = (customBackendUrl, ~logger: HyperLoggerTypes.loggerMake) =>
+  if customBackendUrl !== "" {
+    if isValidEndPoint(customBackendUrl) {
+      setApiEndPoint(customBackendUrl)
+    } else {
+      let message = "customBackendUrl must be a full https URL without a username or password, such as https://api.example.com."
+      ErrorUtils.manageErrorWarning(INVALID_FORMAT, ~dynamicStr=message, ~logger)
+    }
+  }
 
 // Canonical Hyperswitch-hosted backend by env, independent of any self-hosted
 // ENV_BACKEND_URL. Mirrors the sdkUrl / backendEndPoint host family that the vault iframe

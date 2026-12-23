@@ -138,7 +138,7 @@ let make = () => {
     | "preMountLoader" => {
         let sdkAuthorization = getQueryParamsDictforKey(url.search, "sdkAuthorization")
         let clientSecret = getQueryParamsDictforKey(url.search, "clientSecret")
-        let endpoint = getQueryParamsDictforKey(url.search, "endpoint")
+        let endpoint = ApiEndpoint.getApiEndPoint(~publishableKey=publishableKeyFromUrl)
         let pmSessionId = getQueryParamsDictforKey(url.search, "pmSessionId")
         let hyperComponentName =
           getQueryParamsDictforKey(
