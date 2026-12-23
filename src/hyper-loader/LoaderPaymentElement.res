@@ -947,7 +947,7 @@ let make = (
           if (
             isTrustedMountMessage(ev) ||
             (!(getMountedFrame()->Nullable.isNullable) && ev.source === window &&
-            ev.origin === Window.Location.origin &&
+            ev.origin === Window.selfOrigin &&
             ev.data.iframeId === localSelectorRef.contents)
           ) {
             handle(ev)

@@ -199,7 +199,7 @@ let make = (
           ->Nullable.toOption
           ->Option.map(Window.Element.isConnected)
           ->Option.getOr(false) &&
-          ev.origin === Window.Location.origin &&
+          ev.origin === Window.selfOrigin &&
           (ev.source === window || ev.source === topParent)
         if fromWidget || fromSelf {
           handler(ev)
@@ -611,7 +611,7 @@ let make = (
                       ("walletRoutingId", walletRouteId(mountedIframeRef)->JSON.Encode.string),
                       ("componentName", componentName->JSON.Encode.string),
                     ]
-                    messageTopWindow(msg, ~targetOrigin=Window.Location.origin)
+                    messageTopWindow(msg, ~targetOrigin=Window.selfOrigin)
                   } else {
                     Console.error("CANNOT MAKE PAYMENT USING APPLE PAY")
                     logger.setLogInfo(
@@ -1283,7 +1283,7 @@ let make = (
                         ("componentName", componentName->JSON.Encode.string),
                         ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
                       ]
-                      messageTopWindow(msg, ~targetOrigin=Window.Location.origin)
+                      messageTopWindow(msg, ~targetOrigin=Window.selfOrigin)
                     }
                   }
                 | _ => ()

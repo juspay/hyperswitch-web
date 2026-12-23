@@ -1,4 +1,5 @@
 import type { Frame, Page } from "@playwright/test";
+import type { Hermetic } from "../../fixtures/hermetic";
 import { test, expect, paymentBody, SDK_URL } from "../../fixtures";
 import { mountAnnouncementKeys } from "../../../src/Utilities/PaymentMessageSecurity.bs.js";
 
@@ -169,6 +170,65 @@ async function mountUninitializedSdkFrame(merchant: Frame, src: string) {
   }, src);
 }
 
+// A srcdoc frame on the merchant page. It shares the top page's origin.
+async function openSrcdocMerchant(page: Page, id: string): Promise<Frame> {
+  await page.evaluate((id) => {
+    const frame = document.createElement("iframe");
+    frame.srcdoc = `<body><div id="${id}"></div></body>`;
+    document.body.appendChild(frame);
+  }, id);
+  const find = () =>
+    page
+      .mainFrame()
+      .childFrames()
+      .find((f) => f.url() === "about:srcdoc");
+  await expect.poll(() => find() !== undefined).toBe(true);
+  const merchant = find()!;
+  await merchant.waitForSelector(`#${id}`, { state: "attached" });
+  return merchant;
+}
+
+async function enableApplePay(hermetic: Hermetic) {
+  hermetic.override("sessionTokens", {
+    session_token: [
+      {
+        wallet_name: "apple_pay",
+        connector: "stripe",
+        payment_request_data: {
+          country_code: "US",
+          currency_code: "USD",
+          merchant_capabilities: ["supports3DS"],
+          supported_networks: ["visa"],
+          total: { label: "Srcdoc test", amount: "10.00" },
+        },
+        session_token_data: {},
+      },
+    ],
+  });
+  hermetic.override("clientList", (route) => {
+    const body = route.body as { payment_methods_enabled: object[] };
+    return {
+      ...route,
+      body: {
+        ...body,
+        payment_methods_enabled: [
+          ...body.payment_methods_enabled,
+          {
+            payment_method: "wallet",
+            payment_method_type: "apple_pay",
+            payment_experience: [
+              {
+                payment_experience_type: "invoke_sdk_client",
+                eligible_connectors: ["stripe"],
+              },
+            ],
+          },
+        ],
+      },
+    };
+  });
+}
+
 test.describe("Payment message target origin @hermetic-only", () => {
   test.afterEach(async ({ page }) => {
     await page.unrouteAll({ behavior: "wait" });
@@ -304,5 +364,118 @@ test.describe("Payment message target origin @hermetic-only", () => {
       new Set([sdkOrigin]),
     );
     expectNothingSentToWildcard(await sentMessages(merchant));
+  });
+
+  test("a srcdoc merchant frame opens the payment loader", async ({
+    checkout,
+    page,
+    credentials,
+  }) => {
+    const intent = await checkout.open({
+      body: paymentBody(),
+      waitForReady: true,
+    });
+    const id = "srcdoc-loader";
+    const merchant = await openSrcdocMerchant(page, id);
+    await mountPaymentElement(
+      merchant,
+      id,
+      intent.clientSecret,
+      credentials.publishableKey,
+    );
+    await expect(
+      merchant
+        .frameLocator(`#orca-payment-element-iframeRef-${id}`)
+        .locator("body"),
+    ).toBeAttached();
+
+    // Elements.res sends this to its own window while a payment is polled.
+    await merchant.evaluate(
+      (iframeId) =>
+        window.postMessage(
+          { fullscreen: true, param: "paymentloader", iframeId, metadata: {} },
+          "/",
+        ),
+      id,
+    );
+    await expect
+      .poll(() =>
+        merchant
+          .childFrames()
+          .some((f) => f.url().includes("fullscreenType=paymentloader")),
+      )
+      .toBe(true);
+  });
+
+  test("a srcdoc merchant frame shows Apple Pay and sends the click to the top page", async ({
+    checkout,
+    page,
+    credentials,
+    hermetic,
+  }) => {
+    await enableApplePay(hermetic);
+    const intent = await checkout.open({
+      body: paymentBody(),
+      waitForReady: true,
+    });
+    await page.evaluate(() => {
+      Object.assign(window, { applePayClicks: 0 });
+      window.addEventListener("message", (ev) => {
+        if (ev.data?.hyperApplePayButtonClicked) {
+          (window as unknown as { applePayClicks: number }).applePayClicks++;
+        }
+      });
+    });
+    const id = "srcdoc-apple-pay";
+    const merchant = await openSrcdocMerchant(page, id);
+    await merchant.evaluate(() =>
+      Object.defineProperty(window, "ApplePaySession", {
+        configurable: true,
+        writable: true,
+        value: class {
+          static canMakePayments() {
+            return true;
+          }
+        },
+      }),
+    );
+    await mountPaymentElement(
+      merchant,
+      id,
+      intent.clientSecret,
+      credentials.publishableKey,
+    );
+
+    const button = merchant
+      .frameLocator(`#orca-payment-element-iframeRef-${id}`)
+      .locator(".apple-pay-button-with-text");
+    await expect(button).toBeVisible();
+    // Test keys disable the real click, so send the SDK frame's click message.
+    const sdkFrame = merchant
+      .childFrames()
+      .find((f) => f.url().includes("componentName=payment"))!;
+    await sdkFrame.evaluate(() =>
+      parent.postMessage(
+        {
+          applePayButtonClicked: true,
+          applePayPaymentRequest: {
+            countryCode: "US",
+            currencyCode: "USD",
+            merchantCapabilities: ["supports3DS"],
+            supportedNetworks: ["visa"],
+            total: { label: "Srcdoc test", amount: "10.00" },
+          },
+        },
+        "*",
+      ),
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { applePayClicks: number }).applePayClicks,
+        ),
+      )
+      .toBeGreaterThan(0);
   });
 });
