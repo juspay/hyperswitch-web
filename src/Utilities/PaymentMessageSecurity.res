@@ -24,6 +24,7 @@ type redirectUrl = {
   href: string,
   origin: string,
   host: string,
+  hostname: string,
   pathname: string,
   protocol: string,
   username: string,
