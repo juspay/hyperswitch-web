@@ -712,25 +712,10 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
 
   // Lets options and selection derived in effects settle before emitting.
   let readySettleDelayMs = 50
-  let hasLoggedElementRendered = React.useRef(false)
   React.useEffect(() => {
     let timeoutId = if isElementReady {
       Some(
         setTimeout(() => {
-          if !hasLoggedElementRendered.current {
-            hasLoggedElementRendered.current = true
-            let eventName: HyperLoggerTypes.eventName = ELEMENT_RENDERED
-            loggerState.setLogInfo(
-              ~value=[
-                (
-                  "componentType",
-                  CardThemeType.getPaymentModeToString(paymentType)->JSON.Encode.string,
-                ),
-              ]
-              ->CommonUtils.getJsonStringFromArrayOfJson,
-              ~eventName,
-            )
-          }
           SubscriptionEventHooks.emitReadyOnce(
             ~iframeId,
             ~elementType=CardThemeType.getPaymentModeToString(paymentType),
@@ -745,6 +730,11 @@ let make = (~cardProps, ~expiryProps, ~cvcProps, ~paymentType: CardThemeType.mod
 
   // Only the first screen is held back; later screens render as they load.
   let isReadyEmitted = SubscriptionEventHooks.useIsReadyEmitted()
+
+  ReadyHooks.useLogElementRendered(
+    ~paymentType,
+    ~isRendered=isReadyEmitted && shownSections->Array.length > 0,
+  )
 
   // Log the SDK's method lists initially and when they change, independently of ready.
   let isUpdatingIntent = Jotai.useAtomValue(JotaiAtoms.isUpdateIntentLoading)

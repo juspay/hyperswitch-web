@@ -14,6 +14,8 @@ let make = (
   let options = Jotai.useAtomValue(elementOptions)
   let {localeString} = Jotai.useAtomValue(configAtom)
 
+  ReadyHooks.useLogElementRendered(~paymentType, ~isRendered=true)
+
   let {
     isCardValid,
     setIsCardValid,
