@@ -424,25 +424,34 @@ let saveLogsToIndexedDB = (logs: array<HyperLoggerTypes.logFile>) => {
   })
 }
 
-let retrieveLogsFromIndexedDB = () => {
+let takeLogsFromIndexedDB = () => {
   Promise.make((resolve, reject) => {
     let request = openDBAndGetRequest(~dbName="HyperLogger", ~objectStoreName="logs")
 
     request->OpenDBRequest.onsuccess(_ => {
       let db = OpenDBRequest.result(request)
-      let transaction = db->DB.transaction(["logs"], "readonly")
+      let transaction = db->DB.transaction(["logs"], "readwrite")
       let store = transaction->Transaction.objectStore("logs")
       let getAllRequest = store->ObjectStore.getAll
+      let logs = ref([])
 
       getAllRequest->Request.onsuccess(
         _ => {
-          let result = Request.result(getAllRequest)
-          db->DB.close
-          resolve(result)
+          logs := Request.result(getAllRequest)
+          if logs.contents->Array.length > 0 {
+            store->ObjectStore.clear->ignore
+          }
         },
       )
 
-      getAllRequest->Request.onerror(
+      transaction->Transaction.oncomplete(
+        _ => {
+          db->DB.close
+          resolve(logs.contents)
+        },
+      )
+
+      transaction->Transaction.onerror(
         _ => {
           db->DB.close
           reject([])
@@ -452,37 +461,6 @@ let retrieveLogsFromIndexedDB = () => {
 
     request->OpenDBRequest.onerror(_ => {
       reject([])
-    })
-  })
-}
-
-let clearLogsFromIndexedDB = () => {
-  Promise.make((resolve, reject) => {
-    let request = openDBAndGetRequest(~dbName="HyperLogger", ~objectStoreName="logs")
-
-    request->OpenDBRequest.onsuccess(_ => {
-      let db = OpenDBRequest.result(request)
-      let transaction = db->DB.transaction(["logs"], "readwrite")
-      let store = transaction->Transaction.objectStore("logs")
-      let clearRequest = store->ObjectStore.clear
-
-      clearRequest->Request.onsuccess(
-        _ => {
-          db->DB.close
-          resolve()
-        },
-      )
-
-      clearRequest->Request.onerror(
-        _ => {
-          db->DB.close
-          reject()
-        },
-      )
-    })
-
-    request->OpenDBRequest.onerror(_ => {
-      reject()
     })
   })
 }

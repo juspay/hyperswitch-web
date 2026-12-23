@@ -63,6 +63,8 @@ let getSourceString = source => {
   }
 }
 
+let isPaymentStarted = ref(Window.Location.href->String.includes("/fullscreenIndex.html"))
+
 let make = (
   ~sessionId=?,
   ~source: source,
@@ -112,7 +114,22 @@ let make = (
     updatedCounter
   }
 
+  let startsPayment = eventName =>
+    switch eventName {
+    | PAYMENT_CONFIRM_TRIGGERED
+    | CONFIRM_CALL_INIT
+    | RETRIEVE_CALL_INIT
+    | PAYMENT_METHOD_SESSION_TOKENIZE_INIT
+    | PAYMENT_METHOD_SESSION_CONFIRM_CALL_INIT
+    | PAYMENT_METHOD_SESSION_UPDATE_CALL_INIT => true
+    | PAYMENT_DATA_FILLED => source == Loader
+    | _ => false
+    }
+
   let conditionalLogPush = (log: logFile) => {
+    if log.eventName->startsPayment {
+      isPaymentStarted := true
+    }
     let maxLogsPushedPerEventName = GlobalVars.maxLogsPushedPerEventName
     let conditionalEventName = switch log.eventName {
     | INPUT_FIELD_CHANGED => log.value // to enforce rate limiting for each input field independently
@@ -123,17 +140,14 @@ let make = (
     let counter = eventName->calculateAndUpdateCounterHook
     if GlobalVars.enableLogging && counter <= maxLogsPushedPerEventName {
       switch loggingLevel {
-      | DEBUG => log->(Array.push(mainLogFile, _))->ignore
+      | DEBUG => log->Array.push(mainLogFile, _)->ignore
       | INFO =>
         [INFO, WARNING, ERROR]->Array.includes(log.logType)
-          ? log->(Array.push(mainLogFile, _))->ignore
+          ? log->Array.push(mainLogFile, _)->ignore
           : ()
       | WARNING =>
-        [WARNING, ERROR]->Array.includes(log.logType)
-          ? log->(Array.push(mainLogFile, _))->ignore
-          : ()
-      | ERROR =>
-        [ERROR]->Array.includes(log.logType) ? log->(Array.push(mainLogFile, _))->ignore : ()
+        [WARNING, ERROR]->Array.includes(log.logType) ? log->Array.push(mainLogFile, _)->ignore : ()
+      | ERROR => [ERROR]->Array.includes(log.logType) ? log->Array.push(mainLogFile, _)->ignore : ()
       | SILENT => ()
       }
     }
@@ -147,11 +161,8 @@ let make = (
   }
   let sendCachedLogsFromIDB = async () => {
     try {
-      let logs = await retrieveLogsFromIndexedDB()
-      if logs->Array.length > 0 {
-        beaconApiCall(logs)
-        await clearLogsFromIndexedDB()
-      }
+      let logs = await takeLogsFromIndexedDB()
+      beaconApiCall(logs)
     } catch {
     | _ => ()
     }
@@ -210,11 +221,12 @@ let make = (
   }
 
   let sendLogsToIndexedDB = async () => {
+    let logs = mainLogFile->Array.copy
+    clearLogFile(mainLogFile)
     try {
-      let _ = await saveLogsToIndexedDB(mainLogFile)
-      clearLogFile(mainLogFile)
+      await saveLogsToIndexedDB(logs)
     } catch {
-    | _ => ()
+    | _ => mainLogFile->Array.unshiftMany(logs)
     }
   }
 
@@ -227,86 +239,37 @@ let make = (
     | _ => ()
     }
   }
-  let rec sendLogs = () => {
-    switch timeOut.contents {
-    | Some(val) => {
-        clearTimeout(val)
-        timeOut := Some(setTimeout(() => sendLogs(), 20000))
-      }
-    | None => timeOut := Some(setTimeout(() => sendLogs(), 20000))
-    }
+  let sendLogs = () => {
+    timeOut.contents->Option.forEach(clearTimeout)
+    timeOut := None
 
-    let networkStatus = switch NetworkInformation.getNetworkState() {
-    | Value(val) => val
-    | NOT_AVAILABLE => NetworkInformation.defaultNetworkState
-    }
-
-    if networkStatus.isOnline {
+    if NetworkInformation.navigatorOnLine {
       sendLogsOverNetwork()->ignore
     } else {
       sendLogsToIndexedDB()->ignore
     }
   }
 
-  let checkForPriorityEvents = (arrayOfLogs: array<logFile>) => {
-    let priorityEventNames = [
-      APP_RENDERED,
-      ORCA_ELEMENTS_CALLED,
-      PAYMENT_DATA_FILLED,
-      PAYMENT_ATTEMPT,
-      CONFIRM_CALL,
-      AUTHENTICATION_CALL,
-      THREE_DS_METHOD_RESULT,
-      SDK_CRASH,
-      REDIRECTING_USER,
-      DISPLAY_BANK_TRANSFER_INFO_PAGE,
-      DISPLAY_QR_CODE_INFO_PAGE,
-      DISPLAY_VOUCHER,
-      LOADER_CHANGED,
-      PAYMENT_METHOD_CHANGED,
-      SESSIONS_CALL,
-      CLIENT_LIST_CALL,
-      RETRIEVE_CALL,
-      DISPLAY_THREE_DS_SDK,
-      APPLE_PAY_FLOW,
-      PLAID_SDK,
-      NETWORK_STATE,
-      DDC_FLOW,
-      GOOGLE_PAY_SCRIPT,
-      GOOGLE_PAY_FLOW,
-      HYPERLOADER_SCRIPT_LOADED,
-      ELEMENT_MOUNT_CALLED,
-      ELEMENT_MOUNTED,
-      PRE_MOUNT_LOADER_CLEANUP,
-      PRE_MOUNT_LOADER_INIT,
-      ELEMENT_LOADING,
-      ELEMENT_RENDERED,
-      PAYMENT_METHODS_RENDERED,
-      USER_INTERACTED,
-      PAYMENT_CONFIRM_TRIGGERED,
-      CONFIRM_NEXT_ACTION,
-      PAYMENT_METHOD_SESSION_FIELD_RENDERED,
-      PAYMENT_METHOD_SESSION_TOKENIZE,
-    ]
-    arrayOfLogs
-    ->Array.find(log => {
-      [ERROR, DEBUG]->Array.includes(log.logType) ||
-        (priorityEventNames->Array.includes(log.eventName) && log.firstEvent)
-    })
-    ->Option.isSome || arrayOfLogs->Array.length > 8
-  }
-
   let checkLogSizeAndSendData = () => {
-    switch timeOut.contents {
-    | Some(val) => {
-        clearTimeout(val)
-        timeOut := Some(setTimeout(() => sendLogs(), 20000))
-      }
-    | None => timeOut := Some(setTimeout(() => sendLogs(), 20000))
-    }
-
-    if mainLogFile->checkForPriorityEvents {
+    let sendNow =
+      mainLogFile->Array.length > 8 ||
+        mainLogFile->Array.some(log => [ERROR, DEBUG]->Array.includes(log.logType))
+    let hasOnlyTyping = mainLogFile->Array.every(log => log.eventName === INPUT_FIELD_CHANGED)
+    if sendNow {
       sendLogs()
+    } else if (
+      (isPaymentStarted.contents && !hasOnlyTyping) ||
+        Window.window->Window.document->Window.readyState !== "complete"
+    ) {
+      Promise.resolve()
+      ->Promise.thenResolve(_ =>
+        if mainLogFile->Array.length > 0 {
+          sendLogs()
+        }
+      )
+      ->ignore
+    } else if mainLogFile->Array.length > 0 && timeOut.contents->Option.isNone {
+      timeOut := Some(setTimeout(sendLogs, 2000))
     }
   }
 
@@ -585,19 +548,9 @@ let make = (
     events.contents->Dict.set(eventNameStr, Date.now())
   }
 
-  let handleBeforeUnload = _event => {
-    //event->Window.preventDefault()
-    sendLogs()
-    switch timeOut.contents {
-    | Some(val) => clearTimeout(val)
-    | None => ()
-    }
-  }
-  Window.addEventListener("beforeunload", handleBeforeUnload)
-
   let flushOnExit = _event =>
     if mainLogFile->Array.length > 0 {
-      handleBeforeUnload()
+      sendLogs()
     }
   Window.addEventListener("pagehide", flushOnExit)
   Window.addEventListener("visibilitychange", event =>
