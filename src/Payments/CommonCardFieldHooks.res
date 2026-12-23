@@ -60,6 +60,7 @@ let useCardFieldBase = (
     ~runEligibility=false,
     ~logControlEvents=false,
     ~cardBrandOverride=effectiveCardBrandOverride,
+    ~blurOnComplete=!hasPortPlane,
   )
 
   let keys = Jotai.useAtomValue(keys)
@@ -123,6 +124,9 @@ let useCardFieldBase = (
             if kind === CardFormPortProtocol.kindDoFocus &&
               payload->JSON.Decode.bool->Option.getOr(false) {
               CardUtils.focusRef(focusTarget)
+            } else if kind === CardFormPortProtocol.kindDoBlur &&
+              payload->JSON.Decode.bool->Option.getOr(false) {
+              CardUtils.blurRef(focusTarget)
             } else if kind === CardFormPortProtocol.kindDetectedCardBrand {
               setPortBrandOverride(_ => payload->JSON.Decode.string->Option.getOr(""))
             } else if kind === CardFormPortProtocol.kindClearField {
@@ -158,9 +162,7 @@ let useCardFieldBase = (
   let focusReady = switch paymentType {
   | CardThemeType.CardNumberElement =>
     CardUtils.focusCardValid(cardProps.cardNumber, cardProps.cardBrand)
-  | CardThemeType.CardExpiryElement =>
-    expiryProps.cardExpiry->CardValidations.clearSpaces->String.length == 4 &&
-      expiryProps.isExpiryValid == Some(true)
+  | CardThemeType.CardExpiryElement => CardUtils.isExipryValid(expiryProps.cardExpiry)
   | CardThemeType.CardCVCElement =>
     cvcProps.cvcNumber->String.length == cvcProps.maxCVCLength &&
       cvcProps.isCVCValid == Some(true)
@@ -227,23 +229,43 @@ let useCardCvcField = (
   )
 }
 
+let useValidityHiddenUntilEdited = (~isValid: option<bool>, ~onChange, ~onBlur) => {
+  let (isHidden, setIsHidden) = React.useState(_ => false)
+  let shownIsValid = isHidden ? None : isValid
+  let hideOnFocus = _ => setIsHidden(_ => true)
+  let onChange = ev => {
+    setIsHidden(_ => false)
+    onChange(ev)
+  }
+  let onBlur = ev => {
+    setIsHidden(_ => false)
+    onBlur(ev)
+  }
+  (shownIsValid, hideOnFocus, onChange, onBlur)
+}
+
 module RenderCardNumber = {
   @react.component
   let make = (~state: cardFieldState) => {
     let {themeObj} = Jotai.useAtomValue(configAtom)
     let numberPlaceholder =
       Jotai.useAtomValue(cardNumberPlaceholder)->Option.getOr("1234 1234 1234 1234")
-    let {isCardValid, cardNumber, changeCardNumber, handleCardBlur, cardRef, cardError, maxCardLength, icon, setIsCardValid} = state.cardProps
+    let {isCardValid, cardNumber, changeCardNumber, handleCardBlur, cardRef, cardError, maxCardLength, icon} = state.cardProps
+    let (shownIsValid, hideOnFocus, onChange, onBlur) = useValidityHiddenUntilEdited(
+      ~isValid=isCardValid,
+      ~onChange=changeCardNumber,
+      ~onBlur=handleCardBlur,
+    )
     <div
       className="animate-slowShow flex flex-col"
       style={{gridGap: "0px", height: themeObj.inputFieldHeight}}>
       <PaymentInputField
         fieldName=state.localeString.cardNumberLabel
-        isValid=isCardValid
-        setIsValid=setIsCardValid
+        isValid=shownIsValid
+        onFocus=hideOnFocus
         value=cardNumber
-        onChange=changeCardNumber
-        onBlur=handleCardBlur
+        onChange
+        onBlur
         errorString=cardError
         type_="tel"
         className="tracking-widest w-full"
@@ -268,17 +290,22 @@ module RenderCardExpiry = {
     let {themeObj} = Jotai.useAtomValue(configAtom)
     let expiryPlaceholder =
       Jotai.useAtomValue(cardExpiryPlaceholder)->Option.getOr(state.localeString.expiryPlaceholder)
-    let {isExpiryValid, cardExpiry, changeCardExpiry, handleExpiryBlur, expiryRef, expiryError, setIsExpiryValid} = state.expiryProps
+    let {isExpiryValid, cardExpiry, changeCardExpiry, handleExpiryBlur, expiryRef, expiryError} = state.expiryProps
+    let (shownIsValid, hideOnFocus, onChange, onBlur) = useValidityHiddenUntilEdited(
+      ~isValid=isExpiryValid,
+      ~onChange=changeCardExpiry,
+      ~onBlur=handleExpiryBlur,
+    )
     <div
       className="animate-slowShow flex flex-col"
       style={{gridGap: "0px", height: themeObj.inputFieldHeight}}>
       <PaymentInputField
         fieldName=state.localeString.validThruText
-        isValid=isExpiryValid
-        setIsValid=setIsExpiryValid
+        isValid=shownIsValid
+        onFocus=hideOnFocus
         value=cardExpiry
-        onChange=changeCardExpiry
-        onBlur=handleExpiryBlur
+        onChange
+        onBlur
         errorString=expiryError
         type_="tel"
         className="tracking-widest w-full"
@@ -302,11 +329,16 @@ module RenderCardCvc = {
     let {themeObj} = Jotai.useAtomValue(configAtom)
     let {layout} = Jotai.useAtomValue(JotaiAtoms.optionAtom)
     let cvcPlaceholder = Jotai.useAtomValue(cardCvcPlaceholder)->Option.getOr("123")
-    let {isCVCValid, cvcNumber, changeCVCNumber, handleCVCBlur, cvcRef, cvcError, maxCVCLength, setIsCVCValid} = state.cvcProps
-    let isCvcValidValue = CardUtils.getBoolOptionVal(isCVCValid)
+    let {isCVCValid, cvcNumber, changeCVCNumber, handleCVCBlur, cvcRef, cvcError, maxCVCLength} = state.cvcProps
+    let (shownIsValid, hideOnFocus, onChange, onBlur) = useValidityHiddenUntilEdited(
+      ~isValid=isCVCValid,
+      ~onChange=changeCVCNumber,
+      ~onBlur=handleCVCBlur,
+    )
+    let isCvcValidValue = CardUtils.getBoolOptionVal(shownIsValid)
     let (cardEmpty, cardComplete, cardInvalid) = CardUtils.useCardDetails(
       ~cvcNumber,
-      ~isCVCValid,
+      ~isCVCValid=shownIsValid,
       ~isCvcValidValue,
     )
     <div
@@ -314,11 +346,11 @@ module RenderCardCvc = {
       style={{gridGap: "0px", height: themeObj.inputFieldHeight}}>
       <PaymentInputField
         fieldName=state.localeString.cvcTextLabel
-        isValid=isCVCValid
-        setIsValid=setIsCVCValid
+        isValid=shownIsValid
+        onFocus=hideOnFocus
         value=cvcNumber
-        onChange=changeCVCNumber
-        onBlur=handleCVCBlur
+        onChange
+        onBlur
         errorString=cvcError
         rightIcon={CardUtils.setRightIconForCvc(
           ~cardComplete,

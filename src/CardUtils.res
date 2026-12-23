@@ -566,11 +566,15 @@ let focusRef = (ref: React.ref<Nullable.t<Dom.element>>) => {
 let handleInputFocus = (
   ~currentRef: React.ref<Nullable.t<Dom.element>>,
   ~destinationRef: React.ref<Nullable.t<Dom.element>>,
+  ~blurWhenNoDestination=true,
 ) => {
   let optionalRef = destinationRef.current->Nullable.toOption
   switch optionalRef {
   | Some(_) => optionalRef->Option.forEach(input => input->focus)->ignore
-  | None => blurRef(currentRef)
+  | None =>
+    if blurWhenNoDestination {
+      blurRef(currentRef)
+    }
   }
 }
 

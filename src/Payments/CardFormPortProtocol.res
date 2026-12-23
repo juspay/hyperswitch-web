@@ -5,6 +5,7 @@ let protocolVersionKey = "cardFormPortV"
 
 let kindFieldStateUpdate = "fieldStateUpdate"
 let kindDoFocus = "doFocus"
+let kindDoBlur = "doBlur"
 let kindDetectedCardBrand = "detectedCardBrand"
 let kindClearField = "clearField"
 
