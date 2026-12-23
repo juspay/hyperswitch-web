@@ -2089,7 +2089,7 @@ let replaceRootHref = (
     }
     true
   } else {
-    let message = "Redirect blocked: the URL is invalid, uses a blocked scheme or contains credentials"
+    let message = "Redirect blocked: the URL is invalid or uses a blocked scheme"
     Console.error(message)
     logger->Option.forEach(logger =>
       logger.setLogError(~value=message, ~eventName=REDIRECTING_USER, ~logType=ERROR)

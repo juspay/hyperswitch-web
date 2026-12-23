@@ -66,7 +66,7 @@ test.describe("Payment message security helpers @hermetic-only", () => {
     );
   });
 
-  test("SDK redirects block script and local-content schemes, credentials and unparseable URLs", () => {
+  test("SDK redirects block script and local-content schemes and unparseable URLs", () => {
     const base = "https://merchant.example/checkout/pay";
     for (const url of [
       "javascript:alert(1)",
@@ -81,8 +81,6 @@ test.describe("Payment message security helpers @hermetic-only", () => {
       "vbscript:msgbox(1)",
       "blob:https://merchant.example/0f1e2d",
       "file:///etc/passwd",
-      "https://merchant.example@phish.example/return",
-      "https://user:password@merchant.example/return",
       "http://[",
       "https://",
     ]) {
@@ -104,10 +102,19 @@ test.describe("Payment message security helpers @hermetic-only", () => {
       "myapp://checkout/done",
       "upi://pay?pa=merchant@upi",
       "intent://pay#Intent;scheme=upi;end",
+      "myapp://user@host/x",
+      "https://user:pw@staging.example/return",
       // Lookalikes are relative paths, so they never run as script.
       "javascript%3Aalert(1)",
     ]) {
       expect(isSafeNavigationUrl(url, base), JSON.stringify(url)).toBe(true);
+    }
+    // Browsers keep a page's credentials in document.baseURI, so relative URLs inherit them.
+    for (const url of ["/return", "?a=1", ""]) {
+      expect(
+        isSafeNavigationUrl(url, "https://user:pw@staging.example/pay"),
+        JSON.stringify(url),
+      ).toBe(true);
     }
   });
 

@@ -67,11 +67,7 @@ let returnDestinationUrl = (url, ~base=?) => {
   }
 }
 
-// A username or password only disguises the real host, as in https://merchant.example@phish.example.
-let isSafeNavigationUrl = (url, ~base) =>
-  returnDestinationUrl(url, ~base)->Option.mapOr(false, parsed =>
-    parsed.username === "" && parsed.password === ""
-  )
+let isSafeNavigationUrl = (url, ~base) => returnDestinationUrl(url, ~base)->Option.isSome
 
 // Confirmation adds status/payment query parameters, but must not change the
 // merchant's configured destination or introduce an executable URL scheme.
