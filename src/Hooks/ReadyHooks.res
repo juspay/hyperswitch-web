@@ -61,3 +61,21 @@ let useSection = (~isMounted) => {
   let report = React.useCallback(delta => setPendingCount(count => count + delta), [])
   (report, isMounted && pendingCount == 0)
 }
+
+let useLogElementRendered = (~paymentType, ~isRendered) => {
+  let logger = Jotai.useAtomValue(JotaiAtoms.loggerAtom)
+  let {iframeId} = Jotai.useAtomValue(JotaiAtoms.keys)
+  let hasLogged = React.useRef(false)
+  let isElementMounted = iframeId !== "" && iframeId !== "no-element"
+
+  React.useEffect(() => {
+    if isRendered && isElementMounted && !hasLogged.current {
+      hasLogged.current = true
+      LoggerUtils.logElementRendered(
+        ~logger,
+        ~componentType=CardThemeType.getPaymentModeToString(paymentType),
+      )
+    }
+    None
+  }, (isRendered, isElementMounted, logger, paymentType))
+}
