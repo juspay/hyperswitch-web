@@ -246,17 +246,8 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
     logger.setMerchantId(publishableKey)
     logger.setMetadata(analyticsMetadata)
 
-    switch options {
-    | Some(userOptions) =>
-      let customBackendUrl =
-        userOptions
-        ->JSON.Decode.object
-        ->Option.flatMap(x => x->Dict.get("customBackendUrl"))
-        ->Option.flatMap(JSON.Decode.string)
-        ->Option.getOr("")
-      customBackendUrl === "" ? () : ApiEndpoint.setApiEndPoint(customBackendUrl)
-    | None => ()
-    }
+    let customBackendUrl = options->getOptionsDict->getString("customBackendUrl", "")
+    ApiEndpoint.applyCustomBackendUrl(customBackendUrl, ~logger)
 
     {
       () => {
@@ -918,10 +909,7 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
           ~publishableKey,
           ~logger=Some(logger),
           ~analyticsMetadata,
-          ~customBackendUrl=options
-          ->Option.getOr(JSON.Encode.null)
-          ->getDictFromJson
-          ->getString("customBackendUrl", ""),
+          ~customBackendUrl,
           ~redirectionFlags,
           ~isTestMode,
           ~preloadSDKWithParams,
@@ -990,10 +978,7 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
           ~sdkAuthorization=sdkAuthorizationId,
           ~logger=Some(logger),
           ~analyticsMetadata,
-          ~customBackendUrl=options
-          ->Option.getOr(JSON.Encode.null)
-          ->getDictFromJson
-          ->getString("customBackendUrl", ""),
+          ~customBackendUrl,
         )
       }
 
