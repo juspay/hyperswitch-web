@@ -784,7 +784,7 @@ let make = (
           switch eventDataObject->getOptionalJsonFromJson("openurl") {
           | Some(val) => {
               let url = val->getStringFromJson("")
-              Utils.replaceRootHref(url, redirectionFlags)
+              Utils.replaceRootHref(url, redirectionFlags, ~logger)->ignore
             }
           | None => ()
           }
