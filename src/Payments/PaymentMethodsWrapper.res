@@ -11,8 +11,8 @@ let make = (~paymentMethodName: string) => {
   let {themeObj} = Jotai.useAtomValue(configAtom)
   let isManualRetryEnabled = Jotai.useAtomValue(JotaiAtoms.isManualRetryEnabled)
   let intent = PaymentHelpers.usePaymentIntent(Some(loggerState), Other)
-  let {layout} = Jotai.useAtomValue(optionAtom)
-  let layoutClass = CardUtils.getLayoutClass(layout)
+  let options = Jotai.useAtomValue(optionAtom)
+  let layoutClass = CardUtils.getLayoutClass(options.layout)
   let paymentMethodListValue = Jotai.useAtomValue(PaymentUtils.paymentMethodListValue)
   let optionPaymentMethodDetails =
     paymentMethodListValue
@@ -143,6 +143,35 @@ let make = (~paymentMethodName: string) => {
       <Space height="0" />
     </RenderIf>
     <DynamicFields paymentMethod paymentMethodType=paymentMethodName setRequiredFieldsBody />
+    {switch options.bitpontEthereumUsdcFeeNotice {
+    | Some(notice)
+      if paymentMethod === "crypto" &&
+      paymentMethodName === "crypto_currency" &&
+      !options.readOnly &&
+      options.redirectionInfo === ShowRedirectionInfo =>
+      <details style={color: themeObj.colorText}>
+        <summary className="cursor-pointer"> {React.string("Bitpont · " ++ notice)} </summary>
+        <div className="flex flex-col gap-2" dir="ltr">
+          <a
+            className="underline"
+            href="https://www.bitpont.com/swap/ethereum/eth/usdc/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {React.string("Bitpont · ETH → USDC (Ethereum) ↗")}
+          </a>
+          <a
+            className="underline"
+            href="https://www.bitpont.com/bridge/base/usdc/ethereum/usdc/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {React.string("Bitpont · USDC (Base) → USDC (Ethereum) ↗")}
+          </a>
+        </div>
+      </details>
+    | _ => React.null
+    }}
     <Terms
       paymentMethodType={PaymentUtils.getPaymentMethodName(
         ~paymentMethodType=paymentMethod,

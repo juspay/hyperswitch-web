@@ -297,6 +297,9 @@ type options = {
   sdkHandleConfirmPayment: sdkHandleConfirmPayment,
   sdkHandleSavePayment: sdkHandleSavePayment,
   paymentMethodsHeaderText?: string,
+  // Only for profiles accepting Ethereum USDC. Supply a localized external-service
+  // and fee notice to opt in. Funding is separate from paying the invoice.
+  bitpontEthereumUsdcFeeNotice?: string,
   savedPaymentMethodsHeaderText?: string,
   hideExpiredPaymentMethods: bool,
   displayDefaultSavedPaymentIcon: bool,
@@ -1721,6 +1724,7 @@ let allowedPaymentElementOptions = [
   "sdkHandleConfirmPayment",
   "sdkHandleSavePayment",
   "paymentMethodsHeaderText",
+  "bitpontEthereumUsdcFeeNotice",
   "savedPaymentMethodsHeaderText",
   "hideExpiredPaymentMethods",
   "branding",
@@ -1822,6 +1826,12 @@ let itemToObjMapper = (dict, logger: HyperLoggerTypes.loggerMake) => {
     ->getDictFromDict("sdkHandleSavePayment")
     ->getSdkHandleSavePaymentProps,
     paymentMethodsHeaderText: ?getOptionString(dict, "paymentMethodsHeaderText"),
+    bitpontEthereumUsdcFeeNotice: ?(
+      dict
+      ->getOptionString("bitpontEthereumUsdcFeeNotice")
+      ->Option.map(String.trim)
+      ->getNonEmptyOption
+    ),
     savedPaymentMethodsHeaderText: ?getOptionString(dict, "savedPaymentMethodsHeaderText"),
     hideExpiredPaymentMethods: getBool(dict, "hideExpiredPaymentMethods", false),
     displayDefaultSavedPaymentIcon: getBool(dict, "displayDefaultSavedPaymentIcon", true),
