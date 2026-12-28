@@ -10,6 +10,8 @@ type merchantInfo = {merchantName: string}
 type paymentDataRequest = {
   mutable allowedPaymentMethods: array<JSON.t>,
   mutable transactionInfo: JSON.t,
+  mutable recurringTransactionInfo: JSON.t,
+  mutable deferredTransactionInfo: JSON.t,
   mutable merchantInfo: JSON.t,
   mutable shippingAddressRequired: bool,
   mutable emailRequired: bool,
@@ -173,8 +175,27 @@ let getPaymentDataFromSession = (~sessionObj, ~componentName) => {
     baseRequest->Identity.anyTypeToJson,
   )
   paymentDataRequest.allowedPaymentMethods = gpayobj.allowed_payment_methods->arrayJsonToCamelCase
-  paymentDataRequest.transactionInfo =
-    gpayobj.transaction_info->transformKeysWithoutModifyingValue(CamelCase)
+
+  // Google Pay accepts only one of these three. The recurring and deferred ones describe
+  // merchant-initiated charges, and are sent only when the merchant asked for them.
+  let hasFixedPrice = switch (
+    gpayobj.recurring_transaction_info,
+    gpayobj.deferred_transaction_info,
+  ) {
+  | (Some(recurringTransactionInfo), _) =>
+    paymentDataRequest.recurringTransactionInfo =
+      recurringTransactionInfo->transformKeysWithoutModifyingValue(CamelCase)
+    true
+  | (None, Some(deferredTransactionInfo)) =>
+    paymentDataRequest.deferredTransactionInfo =
+      deferredTransactionInfo->transformKeysWithoutModifyingValue(CamelCase)
+    true
+  | (None, None) =>
+    paymentDataRequest.transactionInfo =
+      gpayobj.transaction_info->transformKeysWithoutModifyingValue(CamelCase)
+    false
+  }
+
   paymentDataRequest.merchantInfo =
     gpayobj.merchant_info->transformKeysWithoutModifyingValue(CamelCase)
   paymentDataRequest.emailRequired = gpayobj.emailRequired
@@ -183,7 +204,12 @@ let getPaymentDataFromSession = (~sessionObj, ~componentName) => {
     paymentDataRequest.shippingAddressRequired = gpayobj.shippingAddressRequired
     paymentDataRequest.shippingAddressParameters =
       gpayobj.shippingAddressParameters->transformKeysWithoutModifyingValue(CamelCase)
-    paymentDataRequest.callbackIntents = ["SHIPPING_ADDRESS"->JSON.Encode.string]
+
+    // The callback recalculates the price for the shipping address. Google Pay doesn't support
+    // that for merchant-initiated charges.
+    if !hasFixedPrice {
+      paymentDataRequest.callbackIntents = ["SHIPPING_ADDRESS"->JSON.Encode.string]
+    }
   }
 
   paymentDataRequest
