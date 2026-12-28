@@ -12,7 +12,7 @@ let getUrl = wallet =>
   }
 
 let findScript = wallet =>
-  Window.querySelector(`script[src="${wallet->getUrl}"]`)->Nullable.toOption
+  CommonHooks.querySelector(`script[src="${wallet->getUrl}"]`)->Nullable.toOption
 
 let appendScript = (wallet, ~logger: HyperLoggerTypes.loggerMake) =>
   if wallet->findScript->Option.isNone {
@@ -89,8 +89,8 @@ let loadOnce = (wallet, ~logger: HyperLoggerTypes.loggerMake) =>
       wallet
       ->findScript
       ->Option.forEach(script => {
-        script->Window.addElementEventListener("load", onSettled, {once: true})
-        script->Window.addElementEventListener("error", onSettled, {once: true})
+        script->CommonHooks.addEventListener("load", onSettled)
+        script->CommonHooks.addEventListener("error", onSettled)
       })
     })
     pendingLoads->Map.set(wallet, pendingLoad)
