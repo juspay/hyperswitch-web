@@ -18,6 +18,8 @@ type token = {
   sessionId: string,
   allowed_payment_methods: array<JSON.t>,
   transaction_info: JSON.t,
+  recurring_transaction_info: option<JSON.t>,
+  deferred_transaction_info: option<JSON.t>,
   merchant_info: JSON.t,
   shippingAddressRequired: bool,
   emailRequired: bool,
@@ -61,6 +63,8 @@ let defaultToken = {
   sessionId: "",
   allowed_payment_methods: [],
   transaction_info: Dict.make()->JSON.Encode.object,
+  recurring_transaction_info: None,
+  deferred_transaction_info: None,
   merchant_info: Dict.make()->JSON.Encode.object,
   shippingAddressRequired: false,
   emailRequired: false,
@@ -89,6 +93,9 @@ let getWallet = str => {
   }
 }
 
+let getOptionalObject = (dict, key) =>
+  dict->Dict.get(key)->Option.filter(json => json->JSON.Decode.object->Option.isSome)
+
 let getSessionsToken = (dict, str) =>
   dict
   ->Dict.get(str)
@@ -102,6 +109,8 @@ let getSessionsToken = (dict, str) =>
         sessionId: getString(dict, "session_id", ""),
         allowed_payment_methods: getArray(dict, "allowed_payment_methods"),
         transaction_info: getJsonObjectFromDict(dict, "transaction_info"),
+        recurring_transaction_info: dict->getOptionalObject("recurring_transaction_info"),
+        deferred_transaction_info: dict->getOptionalObject("deferred_transaction_info"),
         merchant_info: getJsonObjectFromDict(dict, "merchant_info"),
         shippingAddressRequired: getBool(dict, "shipping_address_required", false),
         emailRequired: getBool(dict, "email_required", false),

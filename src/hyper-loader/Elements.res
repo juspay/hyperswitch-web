@@ -1456,37 +1456,41 @@ let make = (
                     currentPaymentRequest->resolve
                   }
                 }
-                let gpayClientRequest = if componentType->getIsExpressCheckoutComponent {
-                  {
-                    "environment": publishableKey->String.startsWith("pk_prd_")
-                      ? "PRODUCTION"
-                      : "TEST",
-                    "paymentDataCallbacks": {
-                      "onPaymentDataChanged": onPaymentDataChanged,
-                    },
-                  }->anyTypeToJson
-                } else {
-                  {
-                    "environment": publishableKey->String.startsWith("pk_prd_")
-                      ? "PRODUCTION"
-                      : "TEST",
-                  }->anyTypeToJson
+                let createGPayClient = (~hasCallbacks) => {
+                  let gpayClientRequest = if hasCallbacks {
+                    {
+                      "environment": publishableKey->String.startsWith("pk_prd_")
+                        ? "PRODUCTION"
+                        : "TEST",
+                      "paymentDataCallbacks": {
+                        "onPaymentDataChanged": onPaymentDataChanged,
+                      },
+                    }->anyTypeToJson
+                  } else {
+                    {
+                      "environment": publishableKey->String.startsWith("pk_prd_")
+                        ? "PRODUCTION"
+                        : "TEST",
+                    }->anyTypeToJson
+                  }
+                  try {
+                    Some(GooglePayType.google(gpayClientRequest))
+                  } catch {
+                  | err =>
+                    logger.setLogError(
+                      ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
+                        ->formatException
+                        ->JSON.stringify}`,
+                      ~eventName=GOOGLE_PAY_SCRIPT,
+                      ~paymentMethod="GOOGLE_PAY",
+                    )
+                    let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
+                    mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                    None
+                  }
                 }
-                let gPayClient = try {
-                  Some(GooglePayType.google(gpayClientRequest))
-                } catch {
-                | err =>
-                  logger.setLogError(
-                    ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
-                      ->formatException
-                      ->JSON.stringify}`,
-                    ~eventName=GOOGLE_PAY_SCRIPT,
-                    ~paymentMethod="GOOGLE_PAY",
-                  )
-                  let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                  mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                  None
-                }
+                let hasCallbacks = componentType->getIsExpressCheckoutComponent
+                let gPayClient = createGPayClient(~hasCallbacks)
 
                 switch gPayClient {
                 | Some(client) =>
@@ -1545,7 +1549,17 @@ let make = (
                     ->getBoolFromOptionalJson(false)
 
                   if gpayClicked && paymentDataRequest !== JSON.Encode.null {
-                    switch gPayClient {
+                    // Google Pay fails when a client has callbacks but the request has no callback
+                    // intents. Merchant-initiated charges have none, because their price is fixed.
+                    let needsCallbacks =
+                      paymentDataRequest
+                      ->getOptionalJsonFromJson("callbackIntents")
+                      ->Option.isSome
+                    let requestClient =
+                      needsCallbacks === hasCallbacks
+                        ? gPayClient
+                        : createGPayClient(~hasCallbacks=needsCallbacks)
+                    switch requestClient {
                     | Some(client) => setTimeout(() => {
                         client.loadPaymentData(paymentDataRequest)
                         ->then(
