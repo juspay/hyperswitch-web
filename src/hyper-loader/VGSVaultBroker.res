@@ -16,10 +16,6 @@ type vgsCollectGlobal = {create: (string, string, JSON.t => unit) => JSON.t}
 // `JSON.stringify` really returns `undefined` for `undefined`, functions and symbols.
 @val @scope("JSON") external stringifyNullable: JSON.t => Nullable.t<string> = "stringify"
 
-type eventListenerOptions = {once: bool}
-@send
-external addElementEventListener: (Dom.element, string, 'ev => unit, eventListenerOptions) => unit =
-  "addEventListener"
 @send
 external elementQuerySelector: (Dom.element, string) => Nullable.t<Dom.element> = "querySelector"
 @send external setStyleProperty: (Window.style, string, string) => unit = "setProperty"
@@ -210,7 +206,7 @@ let loadVGSScript = (): Promise.t<unit> => {
           inFlightScriptPromise := None
           reject(Error.make("vgs-collect previously failed to load")->Error.toException)
         | _ =>
-          existing->addElementEventListener(
+          existing->Window.addElementEventListener(
             "load",
             _ => {
               existing->Window.setAttribute(scriptMarkerAttribute, "loaded")
@@ -218,7 +214,7 @@ let loadVGSScript = (): Promise.t<unit> => {
             },
             {once: true},
           )
-          existing->addElementEventListener(
+          existing->Window.addElementEventListener(
             "error",
             (err: exn) => {
               existing->Window.setAttribute(scriptMarkerAttribute, "error")

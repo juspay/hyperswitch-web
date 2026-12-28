@@ -1,12 +1,5 @@
 type wallet = ApplePay | GooglePay | SamsungPay
 
-type googlePayments = {api: Nullable.t<unknown>}
-type google = {payments: Nullable.t<googlePayments>}
-@val @scope("window") external google: Nullable.t<google> = "google"
-@val @scope("window") external samsungPay: Nullable.t<unknown> = "SamsungPay"
-@send
-external addScriptEventListener: (Dom.element, string, unit => unit) => unit = "addEventListener"
-
 let loadTimeoutMs = 5000
 let isPreloaded = ref(false)
 let pendingLoads: Map.t<wallet, promise<unit>> = Map.make()
@@ -66,12 +59,12 @@ let isAvailable = wallet =>
   switch wallet {
   | ApplePay => ApplePayTypes.sessionForApplePay->Nullable.toOption->Option.isSome
   | GooglePay =>
-    google
+    GooglePayType.googleSdk
     ->Nullable.toOption
     ->Option.flatMap(google => google.payments->Nullable.toOption)
     ->Option.flatMap(payments => payments.api->Nullable.toOption)
     ->Option.isSome
-  | SamsungPay => samsungPay->Nullable.toOption->Option.isSome
+  | SamsungPay => SamsungPayType.samsungPaySdk->Nullable.toOption->Option.isSome
   }
 
 let loadOnce = (wallet, ~logger: HyperLoggerTypes.loggerMake) =>
@@ -89,15 +82,15 @@ let loadOnce = (wallet, ~logger: HyperLoggerTypes.loggerMake) =>
         logger.setLogError(~value="WALLET SCRIPT LOAD TIMED OUT", ~eventName, ~paymentMethod)
         resolve()
       }, loadTimeoutMs)
-      let onSettled = () => {
+      let onSettled = _ => {
         clearTimeout(timeoutId)
         resolve()
       }
       wallet
       ->findScript
       ->Option.forEach(script => {
-        script->addScriptEventListener("load", onSettled)
-        script->addScriptEventListener("error", onSettled)
+        script->Window.addElementEventListener("load", onSettled, {once: true})
+        script->Window.addElementEventListener("error", onSettled, {once: true})
       })
     })
     pendingLoads->Map.set(wallet, pendingLoad)

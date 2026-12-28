@@ -47,21 +47,15 @@ async function openMerchant(page: Page, csp?: string) {
     }),
   );
   await page.goto(url);
-  await page.evaluate(async (src) => {
+  await page.evaluate(() => {
     window.cspViolations = [];
     document.addEventListener("securitypolicyviolation", (event) =>
       window.cspViolations.push(
         `${event.effectiveDirective} ${event.blockedURI}`,
       ),
     );
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = src;
-      script.onload = resolve;
-      script.onerror = reject;
-      document.body.append(script);
-    });
-  }, `${SDK_URL}/HyperLoader.js`);
+  });
+  await page.addScriptTag({ url: `${SDK_URL}/HyperLoader.js` });
   return merchantScripts;
 }
 

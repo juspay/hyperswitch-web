@@ -32,6 +32,9 @@ type client = {
   loadPaymentData: JSON.t => promise<Fetch.Response.t>,
 }
 @new external google: JSON.t => client = "google.payments.api.PaymentsClient"
+type googlePayments = {api: Nullable.t<unknown>}
+type googleSdk = {payments: Nullable.t<googlePayments>}
+@val @scope("window") external googleSdk: Nullable.t<googleSdk> = "google"
 let getLabel = (var: PaymentType.googlePayStyleType) => {
   switch var {
   | Default => "plain"

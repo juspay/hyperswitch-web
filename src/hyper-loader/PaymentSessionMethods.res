@@ -36,28 +36,49 @@ let getCustomerSavedPaymentMethods = (
     ~sdkAuthorization={Some(sdkAuthorizationRef.contents)->getNonEmptyOption},
   )
   ->then(customerDetails => {
-    let (savedMethods, _) =
-      customerDetails->getDictFromJson->PaymentType.itemToCustomerObjMapperFromClientList
-    let visibleSavedMethods =
-      savedMethods->PaymentUtils.filterSavedMethodsByHiddenList(~hiddenPaymentMethods)
-    let loadIfSaved = (wallet, paymentMethodType) =>
-      Promise.make((resolve, _) =>
-        if (
-          visibleSavedMethods->Array.some(method =>
-            method.paymentMethodType === Some(paymentMethodType)
-          )
-        ) {
-          WalletScripts.whenReady(wallet, ~logger, () => resolve())
-        } else {
-          resolve()
-        }
+    let customerDetailsDict = customerDetails->JSON.Decode.object->Option.getOr(Dict.make())
+    let (customerPaymentMethods, isGuestCustomer) =
+      customerDetailsDict->PaymentType.itemToCustomerObjMapperFromClientList
+
+    customerPaymentMethods->Array.sort((a, b) => compareLogic(a.lastUsedAt, b.lastUsedAt))
+
+    let customerPaymentMethodsRef = ref(customerPaymentMethods)
+
+    customerPaymentMethodsRef :=
+      customerPaymentMethodsRef.contents->PaymentUtils.filterSavedMethodsByHiddenList(
+        ~hiddenPaymentMethods,
       )
+
+    let isApplePayPresent =
+      customerPaymentMethodsRef.contents
+      ->Array.find(customerPaymentMethod =>
+        customerPaymentMethod.paymentMethodType === Some("apple_pay")
+      )
+      ->Option.isSome
+
+    let isGooglePayPresent =
+      customerPaymentMethodsRef.contents
+      ->Array.find(customerPaymentMethod =>
+        customerPaymentMethod.paymentMethodType === Some("google_pay")
+      )
+      ->Option.isSome
+
+    let loadIfSaved = (isSaved, wallet) =>
+      isSaved && !WalletScripts.isAvailable(wallet)
+        ? WalletScripts.loadOnce(wallet, ~logger)
+        : Promise.resolve()
+
     Promise.all([
-      loadIfSaved(WalletScripts.ApplePay, "apple_pay"),
-      loadIfSaved(WalletScripts.GooglePay, "google_pay"),
-    ])->Promise.thenResolve(_ => customerDetails)
+      isApplePayPresent->loadIfSaved(ApplePay),
+      isGooglePayPresent->loadIfSaved(GooglePay),
+    ])->Promise.thenResolve(_ => (
+      customerPaymentMethodsRef,
+      isGuestCustomer,
+      isApplePayPresent,
+      isGooglePayPresent,
+    ))
   })
-  ->then(customerDetails => {
+  ->then(((customerPaymentMethodsRef, isGuestCustomer, isApplePayPresent, isGooglePayPresent)) => {
     let gPayClientOpt = try {
       WalletScripts.isAvailable(GooglePay)
         ? Some(
@@ -80,34 +101,8 @@ let getCustomerSavedPaymentMethods = (
       None
     }
 
-    let customerDetailsDict = customerDetails->JSON.Decode.object->Option.getOr(Dict.make())
-    let (customerPaymentMethods, isGuestCustomer) =
-      customerDetailsDict->PaymentType.itemToCustomerObjMapperFromClientList
-
-    customerPaymentMethods->Array.sort((a, b) => compareLogic(a.lastUsedAt, b.lastUsedAt))
-
-    let customerPaymentMethodsRef = ref(customerPaymentMethods)
-
-    customerPaymentMethodsRef :=
-      customerPaymentMethodsRef.contents->PaymentUtils.filterSavedMethodsByHiddenList(
-        ~hiddenPaymentMethods,
-      )
     let applePayTokenRef = ref(defaultHeadlessApplePayToken)
     let googlePayTokenRef = ref(JSON.Encode.null)
-
-    let isApplePayPresent =
-      customerPaymentMethodsRef.contents
-      ->Array.find(customerPaymentMethod =>
-        customerPaymentMethod.paymentMethodType === Some("apple_pay")
-      )
-      ->Option.isSome
-
-    let isGooglePayPresent =
-      customerPaymentMethodsRef.contents
-      ->Array.find(customerPaymentMethod =>
-        customerPaymentMethod.paymentMethodType === Some("google_pay")
-      )
-      ->Option.isSome
 
     let canMakePayments = try {
       switch sessionForApplePay->Nullable.toOption {

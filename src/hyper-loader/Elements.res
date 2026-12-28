@@ -587,6 +587,11 @@ let make = (
 
         let wallets = PaymentType.getWallets(newOptions->getDictFromJson, "wallets", logger)
 
+        let isApplePayAuto = switch wallets.applePay {
+        | ApplePayConfigString(Auto) | ApplePayConfigObj({display: Auto}) => true
+        | _ => false
+        }
+
         let handleApplePayMounted = (event: Types.event) => {
           let json = event.data->anyTypeToJson
           let dict = json->getDictFromJson
@@ -598,12 +603,7 @@ let make = (
             )
 
           if dict->Dict.get("applePayMounted")->Option.isSome {
-            if (
-              switch wallets.applePay {
-              | ApplePayConfigString(Auto) | ApplePayConfigObj({display: Auto}) => true
-              | _ => false
-              }
-            ) {
+            if isApplePayAuto {
               switch ApplePayTypes.sessionForApplePay->Nullable.toOption {
               | Some(session) =>
                 try {
@@ -680,10 +680,7 @@ let make = (
         let isApplePayScriptMissing =
           componentType->getIsComponentTypeForPaymentElementCreate &&
           !WalletScripts.isAvailable(ApplePay) &&
-          switch wallets.applePay {
-          | ApplePayConfigString(Auto) | ApplePayConfigObj({display: Auto}) => true
-          | _ => false
-          }
+          isApplePayAuto
 
         // Iframes ask about Apple Pay before the session is known, so the answer has to wait
         // for the session when the script was not preloaded.
