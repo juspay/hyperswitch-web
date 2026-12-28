@@ -118,23 +118,20 @@ let initiateSentry = (~dsn) => {
 
 let initiateSentryJs = (~dsn) => {
   try {
-    // A merchant on the same Sentry version shares this global client, so never replace theirs.
-    if getClient()->Option.isNone {
-      let browserClient = createBrowserClient({
-        dsn,
-        environment: GlobalVars.isProd ? "production" : "development",
-        transport: makeFetchTransport,
-        stackParser: defaultStackParser,
-        integrations: [newBrowserTracing(), newSentryReplay()],
-        tracesSampleRate: 1.0,
-        tracePropagationTargets: ["localhost"],
-        replaysSessionSampleRate: 0.1,
-        replaysOnErrorSampleRate: 1.0,
-      })
-      getCurrentScope()->setClient(browserClient)
-      browserClient->init()
-      ownClient := Some(browserClient)
-    }
+    let browserClient = createBrowserClient({
+      dsn,
+      environment: GlobalVars.isProd ? "production" : "development",
+      transport: makeFetchTransport,
+      stackParser: defaultStackParser,
+      integrations: [newBrowserTracing(), newSentryReplay()],
+      tracesSampleRate: 1.0,
+      tracePropagationTargets: ["localhost"],
+      replaysSessionSampleRate: 0.1,
+      replaysOnErrorSampleRate: 1.0,
+    })
+    getCurrentScope()->setClient(browserClient)
+    browserClient->init()
+    ownClient := Some(browserClient)
   } catch {
   | err => Console.error(err)
   }

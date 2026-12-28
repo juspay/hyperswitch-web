@@ -1375,6 +1375,290 @@ let make = (
                 ~allowSelf=true,
               )
             }
+            let setUpGooglePay = () => {
+              let dict = json->getDictFromJson
+              let sessionObj = SessionsType.itemToObjMapper(dict, Others)
+              let gPayToken = SessionsType.getPaymentSessionObj(sessionObj.sessionsToken, Gpay)
+
+              let tokenObj = switch gPayToken {
+              | OtherTokenOptional(optToken) => optToken
+              | _ => Some(SessionsType.defaultToken)
+              }
+
+              let gpayobj = switch tokenObj {
+              | Some(val) => val
+              | _ => SessionsType.defaultToken
+              }
+
+              let payRequest = GooglePayType.assign(
+                Dict.make()->JSON.Encode.object,
+                GooglePayType.baseRequest->anyTypeToJson,
+                {
+                  "allowedPaymentMethods": gpayobj.allowed_payment_methods->arrayJsonToCamelCase,
+                }->anyTypeToJson,
+              )
+
+              try {
+                let transactionInfo = gpayobj.transaction_info->getDictFromJson
+
+                let onPaymentDataChanged = intermediatePaymentData => {
+                  let shippingAddress =
+                    intermediatePaymentData
+                    ->getDictFromJson
+                    ->getDictFromDict("shippingAddress")
+                    ->ApplePayTypes.billingContactItemToObjMapper
+                  let newShippingAddress =
+                    [
+                      ("state", shippingAddress.administrativeArea->JSON.Encode.string),
+                      ("country", shippingAddress.countryCode->JSON.Encode.string),
+                      ("zip", shippingAddress.postalCode->JSON.Encode.string),
+                    ]->getJsonFromArrayOfJson
+
+                  let paymentMethodType = "google_pay"->JSON.Encode.string
+
+                  let currentPaymentRequest = [
+                    (
+                      "newTransactionInfo",
+                      [
+                        (
+                          "countryCode",
+                          transactionInfo
+                          ->getString("country_code", "")
+                          ->JSON.Encode.string,
+                        ),
+                        (
+                          "currencyCode",
+                          transactionInfo
+                          ->getString("currency_code", "")
+                          ->JSON.Encode.string,
+                        ),
+                        ("totalPriceStatus", "FINAL"->JSON.Encode.string),
+                        (
+                          "totalPrice",
+                          transactionInfo
+                          ->getString("total_price", "")
+                          ->JSON.Encode.string,
+                        ),
+                      ]->getJsonFromArrayOfJson,
+                    ),
+                  ]->getJsonFromArrayOfJson
+
+                  if isTaxCalculationEnabled.contents {
+                    TaxCalculation.calculateTax(
+                      ~shippingAddress=[("address", newShippingAddress)]->getJsonFromArrayOfJson,
+                      ~logger,
+                      ~publishableKey,
+                      ~clientSecret=clientSecretRef.contents,
+                      ~paymentMethodType,
+                      ~sdkAuthorization=Some(sdkAuthorizationRef.contents),
+                    )->then(resp => {
+                      switch resp->TaxCalculation.taxResponseToObjMapper {
+                      | Some(taxCalculationResponse) => {
+                          let updatePaymentRequest = [
+                            (
+                              "newTransactionInfo",
+                              [
+                                ("countryCode", shippingAddress.countryCode->JSON.Encode.string),
+                                (
+                                  "currencyCode",
+                                  transactionInfo
+                                  ->getString("currency_code", "")
+                                  ->JSON.Encode.string,
+                                ),
+                                ("totalPriceStatus", "FINAL"->JSON.Encode.string),
+                                (
+                                  "totalPrice",
+                                  taxCalculationResponse.net_amount
+                                  ->minorUnitToString
+                                  ->JSON.Encode.string,
+                                ),
+                              ]->getJsonFromArrayOfJson,
+                            ),
+                          ]->getJsonFromArrayOfJson
+                          updatePaymentRequest->resolve
+                        }
+                      | None => currentPaymentRequest->resolve
+                      }
+                    })
+                  } else {
+                    currentPaymentRequest->resolve
+                  }
+                }
+                let gpayClientRequest = if componentType->getIsExpressCheckoutComponent {
+                  {
+                    "environment": publishableKey->String.startsWith("pk_prd_")
+                      ? "PRODUCTION"
+                      : "TEST",
+                    "paymentDataCallbacks": {
+                      "onPaymentDataChanged": onPaymentDataChanged,
+                    },
+                  }->anyTypeToJson
+                } else {
+                  {
+                    "environment": publishableKey->String.startsWith("pk_prd_")
+                      ? "PRODUCTION"
+                      : "TEST",
+                  }->anyTypeToJson
+                }
+                let gPayClient = try {
+                  Some(GooglePayType.google(gpayClientRequest))
+                } catch {
+                | err =>
+                  logger.setLogError(
+                    ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
+                      ->formatException
+                      ->JSON.stringify}`,
+                    ~eventName=GOOGLE_PAY_SCRIPT,
+                    ~paymentMethod="GOOGLE_PAY",
+                  )
+                  let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
+                  mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                  None
+                }
+
+                switch gPayClient {
+                | Some(client) =>
+                  try {
+                    client.isReadyToPay(payRequest)
+                    ->then(res => {
+                      let dict = res->getDictFromJson
+                      let isReadyToPay = getBool(dict, "result", false)
+                      let msg = [("isReadyToPay", isReadyToPay->JSON.Encode.bool)]->Dict.fromArray
+                      mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                      resolve()
+                    })
+                    ->catch(err => {
+                      logger.setLogInfo(
+                        ~value=err->anyTypeToJson->JSON.stringify,
+                        ~eventName=GOOGLE_PAY_FLOW,
+                        ~paymentMethod="GOOGLE_PAY",
+                        ~logType=DEBUG,
+                      )
+                      let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
+                      mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                      resolve()
+                    })
+                    ->ignore
+                  } catch {
+                  | exn =>
+                    logger.setLogInfo(
+                      ~value=exn->Identity.anyTypeToJson->JSON.stringify,
+                      ~eventName=GOOGLE_PAY_FLOW,
+                      ~paymentMethod="GOOGLE_PAY",
+                      ~logType=DEBUG,
+                    )
+                    let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
+                    mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                    Promise.resolve()->catch(_ => resolve())->ignore
+                  }
+                | None => Promise.resolve()->catch(_ => resolve())->ignore
+                }
+
+                let handleGooglePayMessages = (event: Types.event) => {
+                  let evJson = event.data->anyTypeToJson
+
+                  let gpayClicked =
+                    evJson
+                    ->getOptionalJsonFromJson("GpayClicked")
+                    ->getBoolFromOptionalJson(false)
+
+                  let paymentDataRequest =
+                    evJson
+                    ->getOptionalJsonFromJson("GpayPaymentDataRequest")
+                    ->Option.getOr(JSON.Encode.null)
+
+                  let isSavedMethodsFlow =
+                    evJson
+                    ->getOptionalJsonFromJson("isSavedMethodsFlow")
+                    ->getBoolFromOptionalJson(false)
+
+                  if gpayClicked && paymentDataRequest !== JSON.Encode.null {
+                    switch gPayClient {
+                    | Some(client) => setTimeout(() => {
+                        client.loadPaymentData(paymentDataRequest)
+                        ->then(
+                          json => {
+                            let msg =
+                              [
+                                ("gpayResponse", json->anyTypeToJson),
+                                ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
+                              ]->Dict.fromArray
+                            event.source->Window.postMessage(
+                              msg->JSON.Encode.object->JSON.stringify,
+                              event.origin,
+                            )
+                            let value = "Payment Data Filled: New Payment Method"
+                            logger.setLogInfo(
+                              ~value,
+                              ~eventName=PAYMENT_DATA_FILLED,
+                              ~paymentMethod="GOOGLE_PAY",
+                            )
+                            resolve()
+                          },
+                        )
+                        ->catch(
+                          err => {
+                            logger.setLogInfo(
+                              ~value=err->anyTypeToJson->JSON.stringify,
+                              ~eventName=GOOGLE_PAY_FLOW,
+                              ~paymentMethod="GOOGLE_PAY",
+                              ~logType=DEBUG,
+                            )
+
+                            // Unwrap the ReScript exn so the iframe can read Google's statusCode.
+                            let gpayError = switch err->JsExn.fromException {
+                            | Some(jsError) => jsError->anyTypeToJson
+                            | None => err->anyTypeToJson
+                            }
+                            let msg =
+                              [
+                                ("gpayError", gpayError),
+                                ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
+                              ]->Dict.fromArray
+                            event.source->Window.postMessage(
+                              msg->JSON.Encode.object->JSON.stringify,
+                              event.origin,
+                            )
+                            resolve()
+                          },
+                        )
+                        ->ignore
+                      }, 0)->ignore
+                    | None =>
+                      logger.setLogInfo(
+                        ~value="GooglePay client unavailable for loadPaymentData",
+                        ~eventName=GOOGLE_PAY_FLOW,
+                        ~paymentMethod="GOOGLE_PAY",
+                        ~logType=DEBUG,
+                      )
+                      let msg =
+                        [
+                          ("gpayError", "GooglePay client unavailable"->JSON.Encode.string),
+                        ]->Dict.fromArray
+                      event.source->Window.postMessage(
+                        msg->JSON.Encode.object->JSON.stringify,
+                        event.origin,
+                      )
+                      Promise.resolve()->then(_ => resolve())->catch(_ => resolve())->ignore
+                    }
+                  }
+                }
+                addWalletMessageListener(
+                  mountedIframeRef,
+                  handleGooglePayMessages,
+                  "onGooglePayMessages",
+                )
+              } catch {
+              | err =>
+                logger.setLogError(
+                  ~value=`ERROR DURING LOADING GOOGLE PAY SCRIPT - ${err
+                    ->formatException
+                    ->JSON.stringify}`,
+                  ~eventName=GOOGLE_PAY_SCRIPT,
+                  ~paymentMethod="GOOGLE_PAY",
+                )
+              }
+            }
             if (
               componentType->getIsComponentTypeForPaymentElementCreate &&
               googlePayPresent->Option.isSome &&
@@ -1383,290 +1667,7 @@ let make = (
               | _ => false
               }
             ) {
-              WalletScripts.whenReady(GooglePay, ~logger, () => {
-                let dict = json->getDictFromJson
-                let sessionObj = SessionsType.itemToObjMapper(dict, Others)
-                let gPayToken = SessionsType.getPaymentSessionObj(sessionObj.sessionsToken, Gpay)
-
-                let tokenObj = switch gPayToken {
-                | OtherTokenOptional(optToken) => optToken
-                | _ => Some(SessionsType.defaultToken)
-                }
-
-                let gpayobj = switch tokenObj {
-                | Some(val) => val
-                | _ => SessionsType.defaultToken
-                }
-
-                let payRequest = GooglePayType.assign(
-                  Dict.make()->JSON.Encode.object,
-                  GooglePayType.baseRequest->anyTypeToJson,
-                  {
-                    "allowedPaymentMethods": gpayobj.allowed_payment_methods->arrayJsonToCamelCase,
-                  }->anyTypeToJson,
-                )
-
-                try {
-                  let transactionInfo = gpayobj.transaction_info->getDictFromJson
-
-                  let onPaymentDataChanged = intermediatePaymentData => {
-                    let shippingAddress =
-                      intermediatePaymentData
-                      ->getDictFromJson
-                      ->getDictFromDict("shippingAddress")
-                      ->ApplePayTypes.billingContactItemToObjMapper
-                    let newShippingAddress =
-                      [
-                        ("state", shippingAddress.administrativeArea->JSON.Encode.string),
-                        ("country", shippingAddress.countryCode->JSON.Encode.string),
-                        ("zip", shippingAddress.postalCode->JSON.Encode.string),
-                      ]->getJsonFromArrayOfJson
-
-                    let paymentMethodType = "google_pay"->JSON.Encode.string
-
-                    let currentPaymentRequest = [
-                      (
-                        "newTransactionInfo",
-                        [
-                          (
-                            "countryCode",
-                            transactionInfo
-                            ->getString("country_code", "")
-                            ->JSON.Encode.string,
-                          ),
-                          (
-                            "currencyCode",
-                            transactionInfo
-                            ->getString("currency_code", "")
-                            ->JSON.Encode.string,
-                          ),
-                          ("totalPriceStatus", "FINAL"->JSON.Encode.string),
-                          (
-                            "totalPrice",
-                            transactionInfo
-                            ->getString("total_price", "")
-                            ->JSON.Encode.string,
-                          ),
-                        ]->getJsonFromArrayOfJson,
-                      ),
-                    ]->getJsonFromArrayOfJson
-
-                    if isTaxCalculationEnabled.contents {
-                      TaxCalculation.calculateTax(
-                        ~shippingAddress=[("address", newShippingAddress)]->getJsonFromArrayOfJson,
-                        ~logger,
-                        ~publishableKey,
-                        ~clientSecret=clientSecretRef.contents,
-                        ~paymentMethodType,
-                        ~sdkAuthorization=Some(sdkAuthorizationRef.contents),
-                      )->then(resp => {
-                        switch resp->TaxCalculation.taxResponseToObjMapper {
-                        | Some(taxCalculationResponse) => {
-                            let updatePaymentRequest = [
-                              (
-                                "newTransactionInfo",
-                                [
-                                  ("countryCode", shippingAddress.countryCode->JSON.Encode.string),
-                                  (
-                                    "currencyCode",
-                                    transactionInfo
-                                    ->getString("currency_code", "")
-                                    ->JSON.Encode.string,
-                                  ),
-                                  ("totalPriceStatus", "FINAL"->JSON.Encode.string),
-                                  (
-                                    "totalPrice",
-                                    taxCalculationResponse.net_amount
-                                    ->minorUnitToString
-                                    ->JSON.Encode.string,
-                                  ),
-                                ]->getJsonFromArrayOfJson,
-                              ),
-                            ]->getJsonFromArrayOfJson
-                            updatePaymentRequest->resolve
-                          }
-                        | None => currentPaymentRequest->resolve
-                        }
-                      })
-                    } else {
-                      currentPaymentRequest->resolve
-                    }
-                  }
-                  let gpayClientRequest = if componentType->getIsExpressCheckoutComponent {
-                    {
-                      "environment": publishableKey->String.startsWith("pk_prd_")
-                        ? "PRODUCTION"
-                        : "TEST",
-                      "paymentDataCallbacks": {
-                        "onPaymentDataChanged": onPaymentDataChanged,
-                      },
-                    }->anyTypeToJson
-                  } else {
-                    {
-                      "environment": publishableKey->String.startsWith("pk_prd_")
-                        ? "PRODUCTION"
-                        : "TEST",
-                    }->anyTypeToJson
-                  }
-                  let gPayClient = try {
-                    Some(GooglePayType.google(gpayClientRequest))
-                  } catch {
-                  | err =>
-                    logger.setLogError(
-                      ~value=`ERROR DURING LOADING GOOGLE PAY CLIENT - ${err
-                        ->formatException
-                        ->JSON.stringify}`,
-                      ~eventName=GOOGLE_PAY_SCRIPT,
-                      ~paymentMethod="GOOGLE_PAY",
-                    )
-                    let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                    mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                    None
-                  }
-
-                  switch gPayClient {
-                  | Some(client) =>
-                    try {
-                      client.isReadyToPay(payRequest)
-                      ->then(res => {
-                        let dict = res->getDictFromJson
-                        let isReadyToPay = getBool(dict, "result", false)
-                        let msg = [("isReadyToPay", isReadyToPay->JSON.Encode.bool)]->Dict.fromArray
-                        mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                        resolve()
-                      })
-                      ->catch(err => {
-                        logger.setLogInfo(
-                          ~value=err->anyTypeToJson->JSON.stringify,
-                          ~eventName=GOOGLE_PAY_FLOW,
-                          ~paymentMethod="GOOGLE_PAY",
-                          ~logType=DEBUG,
-                        )
-                        let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                        mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                        resolve()
-                      })
-                      ->ignore
-                    } catch {
-                    | exn =>
-                      logger.setLogInfo(
-                        ~value=exn->Identity.anyTypeToJson->JSON.stringify,
-                        ~eventName=GOOGLE_PAY_FLOW,
-                        ~paymentMethod="GOOGLE_PAY",
-                        ~logType=DEBUG,
-                      )
-                      let msg = [("isReadyToPay", false->JSON.Encode.bool)]->Dict.fromArray
-                      mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                      Promise.resolve()->catch(_ => resolve())->ignore
-                    }
-                  | None => Promise.resolve()->catch(_ => resolve())->ignore
-                  }
-
-                  let handleGooglePayMessages = (event: Types.event) => {
-                    let evJson = event.data->anyTypeToJson
-
-                    let gpayClicked =
-                      evJson
-                      ->getOptionalJsonFromJson("GpayClicked")
-                      ->getBoolFromOptionalJson(false)
-
-                    let paymentDataRequest =
-                      evJson
-                      ->getOptionalJsonFromJson("GpayPaymentDataRequest")
-                      ->Option.getOr(JSON.Encode.null)
-
-                    let isSavedMethodsFlow =
-                      evJson
-                      ->getOptionalJsonFromJson("isSavedMethodsFlow")
-                      ->getBoolFromOptionalJson(false)
-
-                    if gpayClicked && paymentDataRequest !== JSON.Encode.null {
-                      switch gPayClient {
-                      | Some(client) => setTimeout(() => {
-                          client.loadPaymentData(paymentDataRequest)
-                          ->then(
-                            json => {
-                              let msg =
-                                [
-                                  ("gpayResponse", json->anyTypeToJson),
-                                  ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
-                                ]->Dict.fromArray
-                              event.source->Window.postMessage(
-                                msg->JSON.Encode.object->JSON.stringify,
-                                event.origin,
-                              )
-                              let value = "Payment Data Filled: New Payment Method"
-                              logger.setLogInfo(
-                                ~value,
-                                ~eventName=PAYMENT_DATA_FILLED,
-                                ~paymentMethod="GOOGLE_PAY",
-                              )
-                              resolve()
-                            },
-                          )
-                          ->catch(
-                            err => {
-                              logger.setLogInfo(
-                                ~value=err->anyTypeToJson->JSON.stringify,
-                                ~eventName=GOOGLE_PAY_FLOW,
-                                ~paymentMethod="GOOGLE_PAY",
-                                ~logType=DEBUG,
-                              )
-
-                              // Unwrap the ReScript exn so the iframe can read Google's statusCode.
-                              let gpayError = switch err->JsExn.fromException {
-                              | Some(jsError) => jsError->anyTypeToJson
-                              | None => err->anyTypeToJson
-                              }
-                              let msg =
-                                [
-                                  ("gpayError", gpayError),
-                                  ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
-                                ]->Dict.fromArray
-                              event.source->Window.postMessage(
-                                msg->JSON.Encode.object->JSON.stringify,
-                                event.origin,
-                              )
-                              resolve()
-                            },
-                          )
-                          ->ignore
-                        }, 0)->ignore
-                      | None =>
-                        logger.setLogInfo(
-                          ~value="GooglePay client unavailable for loadPaymentData",
-                          ~eventName=GOOGLE_PAY_FLOW,
-                          ~paymentMethod="GOOGLE_PAY",
-                          ~logType=DEBUG,
-                        )
-                        let msg =
-                          [
-                            ("gpayError", "GooglePay client unavailable"->JSON.Encode.string),
-                          ]->Dict.fromArray
-                        event.source->Window.postMessage(
-                          msg->JSON.Encode.object->JSON.stringify,
-                          event.origin,
-                        )
-                        Promise.resolve()->then(_ => resolve())->catch(_ => resolve())->ignore
-                      }
-                    }
-                  }
-                  addWalletMessageListener(
-                    mountedIframeRef,
-                    handleGooglePayMessages,
-                    "onGooglePayMessages",
-                  )
-                } catch {
-                | err =>
-                  logger.setLogError(
-                    ~value=`ERROR DURING LOADING GOOGLE PAY SCRIPT - ${err
-                      ->formatException
-                      ->JSON.stringify}`,
-                    ~eventName=GOOGLE_PAY_SCRIPT,
-                    ~paymentMethod="GOOGLE_PAY",
-                  )
-                }
-              })
+              WalletScripts.whenReady(GooglePay, ~logger, setUpGooglePay)
             } else if (
               switch wallets.googlePay {
               | GooglePayConfigString(Never) | GooglePayConfigObj({display: Never}) => true
@@ -1680,132 +1681,133 @@ let make = (
                 ~logType=INFO,
               )
             }
+            let setUpSamsungPay = () => {
+              let dict = json->getDictFromJson
+              let sessionObj = SessionsType.itemToObjMapper(dict, SamsungPayObject)
+              let samsungPayToken = SessionsType.getPaymentSessionObj(
+                sessionObj.sessionsToken,
+                SamsungPay,
+              )
+              let tokenObj = switch samsungPayToken {
+              | SamsungPayTokenOptional(optToken) => optToken
+              | _ => None
+              }
+
+              let sessionObject =
+                tokenObj
+                ->Option.flatMap(JSON.Decode.object)
+                ->Option.getOr(Dict.make())
+
+              let allowedBrands =
+                sessionObject
+                ->getStrArray("allowed_brands")
+                ->Array.map(str => str->String.toLowerCase)
+
+              let payRequest = {
+                "version": sessionObject->getString("version", ""),
+                "allowedBrands": allowedBrands,
+                "protocol": sessionObject->getString("protocol", ""),
+                "serviceId": sessionObject->getString("service_id", ""),
+              }->anyTypeToJson
+
+              try {
+                let samsungPayClient = SamsungPayType.samsung({
+                  environment: "PRODUCTION",
+                })
+                samsungPayClient.isReadyToPay(payRequest)
+                ->then(res => {
+                  let dict = res->getDictFromJson
+                  let isReadyToPay = dict->getBool("result", false)
+                  let msg = [("isSamsungPayReady", isReadyToPay->JSON.Encode.bool)]->Dict.fromArray
+                  mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
+                  resolve()
+                })
+                ->catch(err => {
+                  logger.setLogError(
+                    ~value=`SAMSUNG PAY not ready ${err
+                      ->formatException
+                      ->JSON.stringify}`,
+                    ~eventName=SAMSUNG_PAY,
+                    ~paymentMethod="SAMSUNG_PAY",
+                    ~logType=ERROR,
+                  )
+                  resolve()
+                })
+                ->ignore
+
+                let handleSamsungPayMessages = (event: Types.event) => {
+                  let evJson = event.data->anyTypeToJson
+                  let samsungPayClicked =
+                    evJson
+                    ->getOptionalJsonFromJson("SamsungPayClicked")
+                    ->getBoolFromOptionalJson(false)
+
+                  let paymentDataRequest =
+                    evJson
+                    ->getOptionalJsonFromJson("SPayPaymentDataRequest")
+                    ->Option.getOr(JSON.Encode.null)
+
+                  let isSavedMethodsFlow =
+                    evJson
+                    ->getOptionalJsonFromJson("isSavedMethodsFlow")
+                    ->getBoolFromOptionalJson(false)
+
+                  if samsungPayClicked && paymentDataRequest !== JSON.Encode.null {
+                    samsungPayClient.loadPaymentSheet(payRequest, paymentDataRequest)
+                    ->then(json => {
+                      let msg =
+                        [
+                          ("samsungPayResponse", json->anyTypeToJson),
+                          ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
+                        ]->Dict.fromArray
+                      event.source->Window.postMessage(
+                        msg->JSON.Encode.object->JSON.stringify,
+                        event.origin,
+                      )
+                      resolve()
+                    })
+                    ->catch(err => {
+                      logger.setLogError(
+                        ~value=`SAMSUNG PAY Initialization fail ${err
+                          ->formatException
+                          ->JSON.stringify}`,
+                        ~eventName=SAMSUNG_PAY,
+                        ~paymentMethod="SAMSUNG_PAY",
+                        ~logType=ERROR,
+                      )
+                      event.source->Window.postMessage(
+                        [("samsungPayError", err->anyTypeToJson)]
+                        ->getJsonFromArrayOfJson
+                        ->JSON.stringify,
+                        event.origin,
+                      )
+                      resolve()
+                    })
+                    ->ignore
+                  }
+                }
+                addWalletMessageListener(
+                  mountedIframeRef,
+                  handleSamsungPayMessages,
+                  "onSamsungPayMessages",
+                )
+              } catch {
+              | err =>
+                logger.setLogError(
+                  ~value=`SAMSUNG PAY Not Ready - ${err->formatException->JSON.stringify}`,
+                  ~eventName=SAMSUNG_PAY,
+                  ~paymentMethod="SAMSUNG_PAY",
+                  ~logType=ERROR,
+                )
+                Console.error("Error loading Samsung Pay")
+              }
+            }
             if (
               componentType->getIsComponentTypeForPaymentElementCreate &&
               samsungPayPresent->Option.isSome &&
               wallets.samsungPay === Auto
             ) {
-              WalletScripts.whenReady(SamsungPay, ~logger, () => {
-                let dict = json->getDictFromJson
-                let sessionObj = SessionsType.itemToObjMapper(dict, SamsungPayObject)
-                let samsungPayToken = SessionsType.getPaymentSessionObj(
-                  sessionObj.sessionsToken,
-                  SamsungPay,
-                )
-                let tokenObj = switch samsungPayToken {
-                | SamsungPayTokenOptional(optToken) => optToken
-                | _ => None
-                }
-
-                let sessionObject =
-                  tokenObj
-                  ->Option.flatMap(JSON.Decode.object)
-                  ->Option.getOr(Dict.make())
-
-                let allowedBrands =
-                  sessionObject
-                  ->getStrArray("allowed_brands")
-                  ->Array.map(str => str->String.toLowerCase)
-
-                let payRequest = {
-                  "version": sessionObject->getString("version", ""),
-                  "allowedBrands": allowedBrands,
-                  "protocol": sessionObject->getString("protocol", ""),
-                  "serviceId": sessionObject->getString("service_id", ""),
-                }->anyTypeToJson
-
-                try {
-                  let samsungPayClient = SamsungPayType.samsung({
-                    environment: "PRODUCTION",
-                  })
-                  samsungPayClient.isReadyToPay(payRequest)
-                  ->then(res => {
-                    let dict = res->getDictFromJson
-                    let isReadyToPay = dict->getBool("result", false)
-                    let msg = [("isSamsungPayReady", isReadyToPay->JSON.Encode.bool)]->Dict.fromArray
-                    mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
-                    resolve()
-                  })
-                  ->catch(err => {
-                    logger.setLogError(
-                      ~value=`SAMSUNG PAY not ready ${err
-                        ->formatException
-                        ->JSON.stringify}`,
-                      ~eventName=SAMSUNG_PAY,
-                      ~paymentMethod="SAMSUNG_PAY",
-                      ~logType=ERROR,
-                    )
-                    resolve()
-                  })
-                  ->ignore
-
-                  let handleSamsungPayMessages = (event: Types.event) => {
-                    let evJson = event.data->anyTypeToJson
-                    let samsungPayClicked =
-                      evJson
-                      ->getOptionalJsonFromJson("SamsungPayClicked")
-                      ->getBoolFromOptionalJson(false)
-
-                    let paymentDataRequest =
-                      evJson
-                      ->getOptionalJsonFromJson("SPayPaymentDataRequest")
-                      ->Option.getOr(JSON.Encode.null)
-
-                    let isSavedMethodsFlow =
-                      evJson
-                      ->getOptionalJsonFromJson("isSavedMethodsFlow")
-                      ->getBoolFromOptionalJson(false)
-
-                    if samsungPayClicked && paymentDataRequest !== JSON.Encode.null {
-                      samsungPayClient.loadPaymentSheet(payRequest, paymentDataRequest)
-                      ->then(json => {
-                        let msg =
-                          [
-                            ("samsungPayResponse", json->anyTypeToJson),
-                            ("isSavedMethodsFlow", isSavedMethodsFlow->JSON.Encode.bool),
-                          ]->Dict.fromArray
-                        event.source->Window.postMessage(
-                          msg->JSON.Encode.object->JSON.stringify,
-                          event.origin,
-                        )
-                        resolve()
-                      })
-                      ->catch(err => {
-                        logger.setLogError(
-                          ~value=`SAMSUNG PAY Initialization fail ${err
-                            ->formatException
-                            ->JSON.stringify}`,
-                          ~eventName=SAMSUNG_PAY,
-                          ~paymentMethod="SAMSUNG_PAY",
-                          ~logType=ERROR,
-                        )
-                        event.source->Window.postMessage(
-                          [("samsungPayError", err->anyTypeToJson)]
-                          ->getJsonFromArrayOfJson
-                          ->JSON.stringify,
-                          event.origin,
-                        )
-                        resolve()
-                      })
-                      ->ignore
-                    }
-                  }
-                  addWalletMessageListener(
-                    mountedIframeRef,
-                    handleSamsungPayMessages,
-                    "onSamsungPayMessages",
-                  )
-                } catch {
-                | err =>
-                  logger.setLogError(
-                    ~value=`SAMSUNG PAY Not Ready - ${err->formatException->JSON.stringify}`,
-                    ~eventName=SAMSUNG_PAY,
-                    ~paymentMethod="SAMSUNG_PAY",
-                    ~logType=ERROR,
-                  )
-                  Console.error("Error loading Samsung Pay")
-                }
-              })
+              WalletScripts.whenReady(SamsungPay, ~logger, setUpSamsungPay)
             } else if wallets.samsungPay === Never {
               logger.setLogInfo(
                 ~value="SAMSUNG PAY is set as never by merchant",

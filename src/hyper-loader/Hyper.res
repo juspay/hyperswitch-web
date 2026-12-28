@@ -36,8 +36,11 @@ let applyPageOptions = options =>
     arePageOptionsApplied := true
     let optionsDict = options->getOptionsDict
     isWalletPreloadEnabled := optionsDict->getBool("isWalletPreloadEnabled", true)
+    // A merchant on the same Sentry version shares the global client, so never replace theirs.
     if (
-      optionsDict->getBool("isSentryEnabled", true) && GlobalVars.sentryDSN->typeof !== #undefined
+      optionsDict->getBool("isSentryEnabled", true) &&
+      GlobalVars.sentryDSN->typeof !== #undefined &&
+      Sentry.getClient()->Option.isNone
     ) {
       Sentry.initiateSentryJs(~dsn=GlobalVars.sentryDSN)
     }
