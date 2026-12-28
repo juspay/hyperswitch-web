@@ -64,6 +64,9 @@ type browserClientArg = {
 @module("@sentry/browser") @new
 external createBrowserClient: browserClientArg => client = "BrowserClient"
 
+@module("@sentry/browser")
+external getClient: unit => option<client> = "getClient"
+
 @send external init: (client, unit) => unit = "init"
 @send external setClient: (scope, client) => unit = "setClient"
 
@@ -80,6 +83,8 @@ module ErrorBoundary = {
     ~children: React.element,
   ) => React.element = "ErrorBoundary"
 }
+
+let ownClient = ref(None)
 
 let initiateSentry = (~dsn) => {
   try {
@@ -105,6 +110,7 @@ let initiateSentry = (~dsn) => {
     })
     getCurrentScope()->setClient(browserClient)
     browserClient->init()
+    ownClient := Some(browserClient)
   } catch {
   | err => Console.error(err)
   }
@@ -112,19 +118,23 @@ let initiateSentry = (~dsn) => {
 
 let initiateSentryJs = (~dsn) => {
   try {
-    let browserClient = createBrowserClient({
-      dsn,
-      environment: GlobalVars.isProd ? "production" : "development",
-      transport: makeFetchTransport,
-      stackParser: defaultStackParser,
-      integrations: [newBrowserTracing(), newSentryReplay()],
-      tracesSampleRate: 1.0,
-      tracePropagationTargets: ["localhost"],
-      replaysSessionSampleRate: 0.1,
-      replaysOnErrorSampleRate: 1.0,
-    })
-    getCurrentScope()->setClient(browserClient)
-    browserClient->init()
+    // A merchant on the same Sentry version shares this global client, so never replace theirs.
+    if getClient()->Option.isNone {
+      let browserClient = createBrowserClient({
+        dsn,
+        environment: GlobalVars.isProd ? "production" : "development",
+        transport: makeFetchTransport,
+        stackParser: defaultStackParser,
+        integrations: [newBrowserTracing(), newSentryReplay()],
+        tracesSampleRate: 1.0,
+        tracePropagationTargets: ["localhost"],
+        replaysSessionSampleRate: 0.1,
+        replaysOnErrorSampleRate: 1.0,
+      })
+      getCurrentScope()->setClient(browserClient)
+      browserClient->init()
+      ownClient := Some(browserClient)
+    }
   } catch {
   | err => Console.error(err)
   }
@@ -133,11 +143,11 @@ let initiateSentryJs = (~dsn) => {
 let captureException = (err: exn) => {
   let error = err->exnToJsExn
   switch error {
-  | Some(e) =>
+  | Some(e) if getClient() === ownClient.contents =>
     let z = e->toJson
     z.tag = "HyperTag"
     capture(toExn(z))
-  | None => ()
+  | _ => ()
   }
 }
 

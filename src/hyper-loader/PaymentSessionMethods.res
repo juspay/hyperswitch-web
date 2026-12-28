@@ -36,14 +36,38 @@ let getCustomerSavedPaymentMethods = (
     ~sdkAuthorization={Some(sdkAuthorizationRef.contents)->getNonEmptyOption},
   )
   ->then(customerDetails => {
-    let gPayClientOpt = try {
-      Some(
-        google(
-          {
-            "environment": publishableKey->String.startsWith("pk_prd_") ? "PRODUCTION" : "TEST",
-          }->Identity.anyTypeToJson,
-        ),
+    let (savedMethods, _) =
+      customerDetails->getDictFromJson->PaymentType.itemToCustomerObjMapperFromClientList
+    let visibleSavedMethods =
+      savedMethods->PaymentUtils.filterSavedMethodsByHiddenList(~hiddenPaymentMethods)
+    let loadIfSaved = (wallet, paymentMethodType) =>
+      Promise.make((resolve, _) =>
+        if (
+          visibleSavedMethods->Array.some(method =>
+            method.paymentMethodType === Some(paymentMethodType)
+          )
+        ) {
+          WalletScripts.whenReady(wallet, ~logger, () => resolve())
+        } else {
+          resolve()
+        }
       )
+    Promise.all([
+      loadIfSaved(WalletScripts.ApplePay, "apple_pay"),
+      loadIfSaved(WalletScripts.GooglePay, "google_pay"),
+    ])->Promise.thenResolve(_ => customerDetails)
+  })
+  ->then(customerDetails => {
+    let gPayClientOpt = try {
+      WalletScripts.isAvailable(GooglePay)
+        ? Some(
+            google(
+              {
+                "environment": publishableKey->String.startsWith("pk_prd_") ? "PRODUCTION" : "TEST",
+              }->Identity.anyTypeToJson,
+            ),
+          )
+        : None
     } catch {
     | err =>
       logger.setLogError(
