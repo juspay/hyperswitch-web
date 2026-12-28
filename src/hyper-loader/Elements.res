@@ -587,6 +587,11 @@ let make = (
 
         let wallets = PaymentType.getWallets(newOptions->getDictFromJson, "wallets", logger)
 
+        let isApplePayAuto = switch wallets.applePay {
+        | ApplePayConfigString(Auto) | ApplePayConfigObj({display: Auto}) => true
+        | _ => false
+        }
+
         let handleApplePayMounted = (event: Types.event) => {
           let json = event.data->anyTypeToJson
           let dict = json->getDictFromJson
@@ -598,12 +603,7 @@ let make = (
             )
 
           if dict->Dict.get("applePayMounted")->Option.isSome {
-            if (
-              switch wallets.applePay {
-              | ApplePayConfigString(Auto) | ApplePayConfigObj({display: Auto}) => true
-              | _ => false
-              }
-            ) {
+            if isApplePayAuto {
               switch ApplePayTypes.sessionForApplePay->Nullable.toOption {
               | Some(session) =>
                 try {
@@ -669,6 +669,50 @@ let make = (
                 }
               }
             }
+          }
+        }
+
+        let isApplePaySession = session => {
+          let walletName = session->getDictFromJson->getString("wallet_name", "")
+          walletName === "apple_pay" || walletName === "applepay"
+        }
+
+        let isApplePayScriptMissing =
+          componentType->getIsComponentTypeForPaymentElementCreate &&
+          !WalletScripts.isAvailable(ApplePay) &&
+          isApplePayAuto
+
+        // Iframes ask about Apple Pay before the session is known, so the answer has to wait
+        // for the session when the script was not preloaded.
+        let handleApplePayMessage = (event: Types.event) => {
+          let isMountMessage =
+            event.data->anyTypeToJson->getDictFromJson->Dict.get("applePayMounted")->Option.isSome
+
+          if isMountMessage && isApplePayScriptMissing {
+            sessionTokensDataPromise.contents
+            ->then(json => {
+              let isApplePayInSession =
+                json
+                ->getDictFromJson
+                ->SessionsType.getSessionsTokenJson("session_token")
+                ->Array.some(isApplePaySession)
+              if isApplePayInSession {
+                WalletScripts.whenReady(ApplePay, ~logger, () => {
+                  ApplePayInterceptor.initializeApplePayInterceptor()
+                  handleApplePayMounted(event)
+                })
+              } else {
+                handleApplePayMounted(event)
+              }
+              resolve()
+            })
+            ->catch(_ => {
+              handleApplePayMounted(event)
+              resolve()
+            })
+            ->ignore
+          } else {
+            handleApplePayMounted(event)
           }
         }
 
@@ -1167,7 +1211,7 @@ let make = (
         }
         addWalletMessageListener(
           mountedIframeRef,
-          handleApplePayMounted,
+          handleApplePayMessage,
           "onApplePayMount",
           ~allowSelf=true,
         )
@@ -1196,19 +1240,7 @@ let make = (
               ->Option.getOr(Dict.make())
               ->SessionsType.getSessionsTokenJson("session_token")
 
-            let applePayPresent = sessionsArr->Array.find(item => {
-              let x =
-                item
-                ->JSON.Decode.object
-                ->Option.flatMap(
-                  x => {
-                    x->Dict.get("wallet_name")
-                  },
-                )
-                ->Option.flatMap(JSON.Decode.string)
-                ->Option.getOr("")
-              x === "apple_pay" || x === "applepay"
-            })
+            let applePayPresent = sessionsArr->Array.find(isApplePaySession)
             if !(applePayPresent->Option.isSome) {
               let msg = [("applePaySessionObjNotPresent", true->JSON.Encode.bool)]->Dict.fromArray
               mountedIframeRef->Window.iframePostMessage(msg, ~targetOrigin=sdkOrigin)
@@ -1340,14 +1372,7 @@ let make = (
                 ~allowSelf=true,
               )
             }
-            if (
-              componentType->getIsComponentTypeForPaymentElementCreate &&
-              googlePayPresent->Option.isSome &&
-              switch wallets.googlePay {
-              | GooglePayConfigString(Auto) | GooglePayConfigObj({display: Auto}) => true
-              | _ => false
-              }
-            ) {
+            let setUpGooglePay = () => {
               let dict = json->getDictFromJson
               let sessionObj = SessionsType.itemToObjMapper(dict, Others)
               let gPayToken = SessionsType.getPaymentSessionObj(sessionObj.sessionsToken, Gpay)
@@ -1630,6 +1655,16 @@ let make = (
                   ~paymentMethod="GOOGLE_PAY",
                 )
               }
+            }
+            if (
+              componentType->getIsComponentTypeForPaymentElementCreate &&
+              googlePayPresent->Option.isSome &&
+              switch wallets.googlePay {
+              | GooglePayConfigString(Auto) | GooglePayConfigObj({display: Auto}) => true
+              | _ => false
+              }
+            ) {
+              WalletScripts.whenReady(GooglePay, ~logger, setUpGooglePay)
             } else if (
               switch wallets.googlePay {
               | GooglePayConfigString(Never) | GooglePayConfigObj({display: Never}) => true
@@ -1643,11 +1678,7 @@ let make = (
                 ~logType=INFO,
               )
             }
-            if (
-              componentType->getIsComponentTypeForPaymentElementCreate &&
-              samsungPayPresent->Option.isSome &&
-              wallets.samsungPay === Auto
-            ) {
+            let setUpSamsungPay = () => {
               let dict = json->getDictFromJson
               let sessionObj = SessionsType.itemToObjMapper(dict, SamsungPayObject)
               let samsungPayToken = SessionsType.getPaymentSessionObj(
@@ -1767,6 +1798,13 @@ let make = (
                 )
                 Console.error("Error loading Samsung Pay")
               }
+            }
+            if (
+              componentType->getIsComponentTypeForPaymentElementCreate &&
+              samsungPayPresent->Option.isSome &&
+              wallets.samsungPay === Auto
+            ) {
+              WalletScripts.whenReady(SamsungPay, ~logger, setUpSamsungPay)
             } else if wallets.samsungPay === Never {
               logger.setLogInfo(
                 ~value="SAMSUNG PAY is set as never by merchant",

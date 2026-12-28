@@ -27,9 +27,24 @@ let checkAndAppend = (selector, child) => {
   }
 }
 
-if GlobalVars.sentryDSN->typeof !== #undefined {
-  Sentry.initiateSentryJs(~dsn=GlobalVars.sentryDSN)
-}
+let arePageOptionsApplied = ref(false)
+let isWalletPreloadEnabled = ref(true)
+
+// These options affect the whole page, so only the first loadHyper call decides them.
+let applyPageOptions = options =>
+  if !arePageOptionsApplied.contents {
+    arePageOptionsApplied := true
+    let optionsDict = options->getOptionsDict
+    isWalletPreloadEnabled := optionsDict->getBool("isWalletPreloadEnabled", true)
+    // A merchant on the same Sentry version shares the global client, so never replace theirs.
+    if (
+      optionsDict->getBool("isSentryEnabled", true) &&
+      GlobalVars.sentryDSN->typeof !== #undefined &&
+      Sentry.getClient()->Option.isNone
+    ) {
+      Sentry.initiateSentryJs(~dsn=GlobalVars.sentryDSN)
+    }
+  }
 
 let preloadFile = (~type_, ~href=``) => {
   let link = CommonHooks.createElement("link")
@@ -185,6 +200,7 @@ logger.setLogInfo(
 
 let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
   try {
+    applyPageOptions(options)
     let publishableKey = switch keys->JSON.Classify.classify {
     | String(val) => val
     | Object(json) => json->getString("publishableKey", "")
@@ -293,57 +309,11 @@ let make = (keys, options: option<JSON.t>, analyticsInfo: option<JSON.t>) => {
           ) {
             manageErrorWarning(INVALID_PK, ~logger)
           }
-
-          if (
-            Window.querySelectorAll(`script[src="https://applepay.cdn-apple.com/jsapi/v1/apple-pay-sdk.js"]`)->Array.length === 0
-          ) {
-            let scriptURL = "https://applepay.cdn-apple.com/jsapi/v1/apple-pay-sdk.js"
-            let script = Window.createElement("script")
-            script->Window.elementSrc(scriptURL)
-            script->Window.elementOnerror(err => {
-              Console.error2("ERROR DURING LOADING APPLE PAY", err)
-            })
-            Window.body->Window.appendChild(script)
-          }
         }
       }->Sentry.sentryLogger
 
-      if (
-        Window.querySelectorAll(`script[src="https://pay.google.com/gp/p/js/pay.js"]`)->Array.length === 0
-      ) {
-        let googlePayScriptURL = "https://pay.google.com/gp/p/js/pay.js"
-        let googlePayScript = Window.createElement("script")
-        googlePayScript->Window.elementSrc(googlePayScriptURL)
-        googlePayScript->Window.elementOnerror(_ => {
-          logger.setLogError(
-            ~value="ERROR DURING LOADING GOOGLE PAY SCRIPT",
-            ~eventName=GOOGLE_PAY_SCRIPT,
-            // ~internalMetadata=err->formatException->JSON.stringify,
-            ~paymentMethod="GOOGLE_PAY",
-          )
-        })
-        Window.body->Window.appendChild(googlePayScript)
-        logger.setLogInfo(~value="GooglePay Script Loaded", ~eventName=GOOGLE_PAY_SCRIPT)
-      }
-
-      if (
-        Window.querySelectorAll(`script[src="https://img.mpay.samsung.com/gsmpi/sdk/samsungpay_web_sdk.js"]`)->Array.length === 0
-      ) {
-        let samsungPayScriptUrl = "https://img.mpay.samsung.com/gsmpi/sdk/samsungpay_web_sdk.js"
-        let samsungPayScript = Window.createElement("script")
-        samsungPayScript->Window.elementSrc(samsungPayScriptUrl)
-        samsungPayScript->Window.elementOnerror(_ => {
-          logger.setLogError(
-            ~value="ERROR DURING LOADING SAMSUNG PAY SCRIPT",
-            ~eventName=SAMSUNG_PAY_SCRIPT,
-            // ~internalMetadata=err->formatException->JSON.stringify,
-            ~paymentMethod="SAMSUNG_PAY",
-          )
-        })
-        Window.body->Window.appendChild(samsungPayScript)
-        samsungPayScript->Window.elementOnload(_ =>
-          logger.setLogInfo(~value="SamsungPay Script Loaded", ~eventName=SAMSUNG_PAY_SCRIPT)
-        )
+      if isWalletPreloadEnabled.contents {
+        WalletScripts.preload(~logger)
       }
 
       let iframeRef = ref([])

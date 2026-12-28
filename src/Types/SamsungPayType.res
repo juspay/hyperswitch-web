@@ -8,6 +8,7 @@ type client = {
 type env = {environment: string}
 
 @new external samsung: env => client = "SamsungPay.PaymentClient"
+@val @scope("window") external samsungPaySdk: Nullable.t<unknown> = "SamsungPay"
 
 type merchant = {
   name: string,

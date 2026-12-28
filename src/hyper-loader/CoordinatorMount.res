@@ -32,8 +32,9 @@ let create = (
     "sandbox",
     "allow-scripts allow-popups allow-same-origin allow-forms",
   )
-  iframe->Window.setAttribute(
-    "style",
+  iframe
+  ->Window.style
+  ->Window.setCssText(
     "position: absolute; width: 0; height: 0; border: none; overflow: hidden; left: -9999px; top: -9999px;",
   )
   container->Window.appendChildElement(iframe)

@@ -64,6 +64,9 @@ type browserClientArg = {
 @module("@sentry/browser") @new
 external createBrowserClient: browserClientArg => client = "BrowserClient"
 
+@module("@sentry/browser")
+external getClient: unit => option<client> = "getClient"
+
 @send external init: (client, unit) => unit = "init"
 @send external setClient: (scope, client) => unit = "setClient"
 
@@ -80,6 +83,8 @@ module ErrorBoundary = {
     ~children: React.element,
   ) => React.element = "ErrorBoundary"
 }
+
+let ownClient = ref(None)
 
 let initiateSentry = (~dsn) => {
   try {
@@ -105,6 +110,7 @@ let initiateSentry = (~dsn) => {
     })
     getCurrentScope()->setClient(browserClient)
     browserClient->init()
+    ownClient := Some(browserClient)
   } catch {
   | err => Console.error(err)
   }
@@ -125,6 +131,7 @@ let initiateSentryJs = (~dsn) => {
     })
     getCurrentScope()->setClient(browserClient)
     browserClient->init()
+    ownClient := Some(browserClient)
   } catch {
   | err => Console.error(err)
   }
@@ -133,11 +140,11 @@ let initiateSentryJs = (~dsn) => {
 let captureException = (err: exn) => {
   let error = err->exnToJsExn
   switch error {
-  | Some(e) =>
+  | Some(e) if getClient() === ownClient.contents =>
     let z = e->toJson
     z.tag = "HyperTag"
     capture(toExn(z))
-  | None => ()
+  | _ => ()
   }
 }
 

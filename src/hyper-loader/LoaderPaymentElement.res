@@ -117,19 +117,6 @@ let ensureWalletOneClickListener = logger => {
   )
 }
 
-// ─── Shared iframe HTML builder ────────────────────────────────────────────────
-// Produces the raw <iframe> HTML fragment used by the `mount` function.
-let buildIframeHtmlString = (~iframeId: string, ~iframeSrc: string, ~additionalStyle: string) =>
-  `<iframe
-   id="${iframeId}"
-   name="${iframeId}"
-   src="${iframeSrc}"
-   allow="payment *"
-   title="Orca Payment Element Frame"
-   sandbox="allow-scripts allow-popups allow-same-origin allow-forms"
-   style="border: 0px; ${additionalStyle} outline: none;"
-   width="100%"
-></iframe>`
 // Older React wrappers register callbacks and mount through separate handles.
 // Pair the handles themselves so callbacks follow a remount without taking
 // ownership of the other handle's iframe.
@@ -982,15 +969,24 @@ let make = (
               ->appendParam("surfaceFamily", surfaceFamily)
               ->appendParam("groupId", groupId)
               ->appendParam("parentOrigin", Some(Window.selfOrigin))
-            let iframeDiv = `<div id="orca-${elementIframeWrapperDivId}-${localSelectorString}" style="height: auto; font-size: 0;" class="${componentType} ${currentClass.contents} ${classesBase}">
-          <div id="orca-fullscreen-iframeRef-${localSelectorString}"></div>
-          ${buildIframeHtmlString(
-                ~iframeId=iframeElementId,
-                ~iframeSrc,
-                ~additionalStyle=additionalIframeStyle,
-              )}
-          </div>`
-            elem->Window.innerHTML(iframeDiv)
+            let (wrapper, _) = makeIframeWithWrapper(
+              ~selectorString=localSelectorString,
+              ~wrapperId=`orca-${elementIframeWrapperDivId}-${localSelectorString}`,
+              ~wrapperClass=`${componentType} ${currentClass.contents} ${classesBase}`,
+              ~wrapperStyle="height: auto; font-size: 0;",
+              ~iframeAttributes=[
+                ("id", iframeElementId),
+                ("name", iframeElementId),
+                ("src", iframeSrc),
+                ("allow", "payment *"),
+                ("title", "Orca Payment Element Frame"),
+                ("sandbox", "allow-scripts allow-popups allow-same-origin allow-forms"),
+                ("width", "100%"),
+              ],
+              ~iframeStyle=`border: 0px; ${additionalIframeStyle} outline: none;`,
+            )
+            elem->Window.innerHTML("")
+            elem->Window.appendChildElement(wrapper)
             mountedWrapperRef := Window.querySelector(`#orca-${elementIframeWrapperDivId}-${localSelectorString}`)
             setPaymentIframeRef(Window.querySelector(`#${iframeElementId}`))
             // A legacy alias may follow this replacement. Retire only owners

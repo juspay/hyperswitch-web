@@ -1644,12 +1644,39 @@ let makeHiddenIframe = (element, ~src, ~id) => {
   let iframe = Window.createElement("iframe")
   iframe->Window.setAttribute("id", id)
   iframe->Window.setAttribute("src", src)
-  iframe->Window.setAttribute(
-    "style",
+  iframe
+  ->Window.style
+  ->Window.setCssText(
     "position: absolute; width: 1px; height: 1px; border: none; overflow: hidden; left: -9999px; top: -9999px;",
   )
   element->Window.appendChild(iframe)
   iframe
+}
+// Shared iframe builder used by the visible element `mount` and the hidden preMountLoader.
+// Styles go through CSSOM because a strict CSP blocks inline style attributes.
+let makeIframeWithWrapper = (
+  ~selectorString,
+  ~wrapperId,
+  ~wrapperClass,
+  ~wrapperStyle,
+  ~iframeAttributes,
+  ~iframeStyle,
+) => {
+  let wrapper = Window.createElement("div")
+  wrapper->Window.setAttribute("id", wrapperId)
+  wrapper->Window.setAttribute("class", wrapperClass)
+  wrapper->Window.style->Window.setCssText(wrapperStyle)
+
+  let fullscreenSlot = Window.createElement("div")
+  fullscreenSlot->Window.setAttribute("id", `orca-fullscreen-iframeRef-${selectorString}`)
+  wrapper->Window.appendChildElement(fullscreenSlot)
+
+  let iframe = Window.createElement("iframe")
+  iframeAttributes->Array.forEach(((name, value)) => iframe->Window.setAttribute(name, value))
+  iframe->Window.style->Window.setCssText(iframeStyle)
+  wrapper->Window.appendChildElement(iframe)
+
+  (wrapper, iframe)
 }
 let makeForm = (element, url, id) => {
   open Types

@@ -111,6 +111,7 @@ external removeEventListener: (string, 'ev => unit) => unit = "removeEventListen
 @set external elementOnerror: (Dom.element, exn => unit) => unit = "onerror"
 @set external setTransition: (style, string) => unit = "transition"
 @set external setHeight: (style, string) => unit = "height"
+@set external setCssText: (style, string) => unit = "cssText"
 @set external windowOnload: (window, unit => unit) => unit = "onload"
 @set external setHyper: (window, Types.hyperInstance) => unit = "HyperMethod"
 
