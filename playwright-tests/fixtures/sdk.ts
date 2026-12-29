@@ -53,6 +53,9 @@ export const PAYMENT_METHOD_SELECT_VALUES: Record<string, string> = {
   "Online Banking Fpx": "online_banking_fpx",
   "Pay by Bank": "open_banking_uk",
   Klarna: "klarna",
+  Affirm: "affirm",
+  "After Pay": "afterpay_clearpay",
+  "SEPA Debit": "sepa_debit",
   Trustly: "trustly",
   Card: "card",
 };

@@ -17,6 +17,7 @@ import {
   paymentBody,
   defaultBillingAddress,
   connectorEnum,
+  cancelOnProviderPage,
   expectCheckoutTitle,
   expectConfirmRequest,
   expectPaymentElementLoaded,
@@ -140,4 +141,22 @@ test.describe("TrustPay EPS Bank Redirect Payment flow test", () => {
       confirm,
     );
   });
+
+  // Hermetic only: the real page can't be cancelled reliably from a test
+  // (EPS hands over to the shopper's own bank). The stub's cancel link
+  // takes the route the router gives a cancelled payment.
+  test(
+    "should return the shopper with a failed payment when EPS is cancelled",
+    { tag: "@hermetic-only" },
+    async ({ page, sdk, hermetic, checkout, api }) => {
+      await sdk.selectPaymentMethodOrSkip("EPS");
+      const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
+      expectConfirmRequest(confirm, {
+        payment_method: "bank_redirect",
+        payment_method_type: "eps",
+      });
+      await expectRedirectedTo(page, hermetic, /routing\.eps\.or\.at/, confirm);
+      await cancelOnProviderPage(page, checkout, api);
+    },
+  );
 });

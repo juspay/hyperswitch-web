@@ -108,7 +108,8 @@ test.describe("Mifinity wallet payment flow", () => {
     await expectRedirectedTo(
       page,
       hermetic,
-      /api\/payments\/redirect/,
+      // /payments/redirect/… or, on newer routers, /payments/:id/:merchant/redirect/token/…
+      /\/api\/payments\/([^/]+\/[^/]+\/)?redirect\//,
       confirm,
     );
     if (!hermetic.enabled) {

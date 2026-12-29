@@ -9,6 +9,7 @@ import {
   test,
   paymentBody,
   connectorEnum,
+  cancelOnProviderPage,
   expectCheckoutTitle,
   expectConfirmRequest,
   expectPaymentElementLoaded,
@@ -53,4 +54,27 @@ test.describe("CashtoCode Cash / Voucher payment flow", () => {
       confirm,
     );
   });
+
+  // Hermetic only: the real page can't be cancelled reliably from a test
+  // (a voucher is paid in a shop, or expires). The stub's cancel link
+  // takes the route the router gives a cancelled payment.
+  test(
+    "should return the shopper with a failed payment when Cash / Voucher is cancelled",
+    { tag: "@hermetic-only" },
+    async ({ page, sdk, hermetic, checkout, api }) => {
+      await sdk.selectPaymentMethodOrSkip("Cash / Voucher");
+      const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
+      expectConfirmRequest(confirm, {
+        payment_method: "reward",
+        payment_method_type: "classic",
+      });
+      await expectRedirectedTo(
+        page,
+        hermetic,
+        /wcl-test\.cashtocode\.com/,
+        confirm,
+      );
+      await cancelOnProviderPage(page, checkout, api);
+    },
+  );
 });

@@ -13,6 +13,8 @@ import {
   connectorEnum,
   CLIENT_BASE_URL,
   PAYMENT_ELEMENT_IFRAME,
+  cancelOnProviderPage,
+  expectConfirmRequest,
   expectRedirectedTo,
   payAndCaptureConfirm,
 } from "../../fixtures";
@@ -96,4 +98,27 @@ test.describe("Fiuu Online Banking FPX payment flow", () => {
       await expect(page.locator("body")).not.toHaveText(/^\s*$/);
     }
   });
+
+  // Hermetic only: the real page can't be cancelled reliably from a test
+  // (FPX hands over to the shopper's own bank). The stub's cancel link
+  // takes the route the router gives a cancelled payment.
+  test(
+    "should return the shopper with a failed payment when FPX is cancelled",
+    { tag: "@hermetic-only" },
+    async ({ page, sdk, hermetic, checkout, api }) => {
+      await sdk.selectPaymentMethodOrSkip("Online Banking Fpx");
+      const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
+      expectConfirmRequest(confirm, {
+        payment_method: "bank_redirect",
+        payment_method_type: "online_banking_fpx",
+      });
+      await expectRedirectedTo(
+        page,
+        hermetic,
+        /fiuu\.hermetic\.invalid/,
+        confirm,
+      );
+      await cancelOnProviderPage(page, checkout, api);
+    },
+  );
 });

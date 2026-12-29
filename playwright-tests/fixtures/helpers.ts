@@ -4,7 +4,7 @@
 //   Card entry + confirm   typeCard, waitForConfirm, expectConfirmedWith, slowConfirm
 //   Redirect flows         submitAndCaptureConfirm, payAndCaptureConfirm, expectConfirmRequest,
 //                          expectRedirectedTo, expectRedirectedToNextAction,
-//                          expectReturnedWith
+//                          expectReturnedWith, expectShopShowsFailure, cancelOnProviderPage
 //   Page checks            expectCheckoutTitle, expectPaymentElementLoaded, captureConsoleErrors
 //
 // Every `hermetic`-only check is a no-op on the live projects, so a spec can call
@@ -13,7 +13,9 @@
 import { expect, type Page, type Response, type Route } from "@playwright/test";
 import { CLIENT_BASE_URL, RETURN_ORIGIN } from "./env";
 import { testIds } from "./test-ids";
+import type { HyperswitchApi } from "./api";
 import type { CardDetails } from "./cards";
+import type { Checkout } from "./checkout";
 import type { Hermetic } from "./hermetic";
 import { PAYMENT_ELEMENT_IFRAME, type Sdk } from "./sdk";
 
@@ -204,6 +206,49 @@ export async function expectReturnedWith(
   const params = new URL(page.url()).searchParams;
   if (paymentId) expect(params.get("payment_id")).toBe(paymentId);
   return params;
+}
+
+/**
+ * After a failed payment: the router has it as `failed`, and the shop's return
+ * page, which asks the SDK for the outcome (retrievePaymentIntent with the
+ * payment_intent_client_secret from the URL), tells the shopper it failed. The
+ * router returns to a stand-in page while the shop runs on localhost, so this
+ * opens the shop with that query itself.
+ */
+export async function expectShopShowsFailure(
+  page: Page,
+  checkout: Checkout,
+  api: HyperswitchApi,
+): Promise<void> {
+  const intent = checkout.lastIntent!;
+  await api.pollPaymentStatus(intent.paymentId, "failed", {
+    timeoutMs: 30_000,
+  });
+  await page.goto(
+    `${checkout.url(intent)}&payment_intent_client_secret=${intent.clientSecret}`,
+  );
+  await expect(page.locator("#payment-message")).toHaveText(
+    "Payment failed. Please check your payment method.",
+    { timeout: 30_000 },
+  );
+}
+
+/**
+ * On a provider page: clicks `link` (default: the hermetic stub's "Cancel and
+ * return to merchant") and checks that the shopper lands on the return_url the
+ * SDK confirmed with, status=failed, and that the shop then reports the failure.
+ */
+export async function cancelOnProviderPage(
+  page: Page,
+  checkout: Checkout,
+  api: HyperswitchApi,
+  link: string | RegExp = "Cancel and return to merchant",
+): Promise<void> {
+  await page.getByText(link).click();
+  await expectReturnedWith(page, "failed", {
+    paymentId: checkout.lastIntent!.paymentId,
+  });
+  await expectShopShowsFailure(page, checkout, api);
 }
 
 /**

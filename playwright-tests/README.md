@@ -36,8 +36,8 @@ playwright-tests/
 └── e2e/
     ├── 01-sdk-core             init, lifecycle, layouts, locales, themes, errors, submit states
     ├── 02-cards                validation, formatting, 3DS / no-3DS per connector, saved cards, mandates
-    ├── 03-bank-transfers       redirect bank transfers (Trustpay, Stripe, Fiuu)
-    ├── 04-alternative-payments crypto, wallets, vouchers, Interac, Klarna, popups
+    ├── 03-bank-transfers       redirect bank transfers (Trustpay, Stripe, Fiuu), SEPA debit
+    ├── 04-alternative-payments crypto, wallets, vouchers, Interac, pay later, popups
     └── 05-external-3ds         Redsys, Netcetera, Juspay 3DS
 ```
 
@@ -302,6 +302,8 @@ Spec-level extra files: `test.use({ hermeticFixtures: ["02-cards/saved-card-cust
 | `expectConfirmRequest(confirm, { payment_method, payment_method_type, payment_method_data? })` | partial match on the confirm body                                                                           |
 | `expectRedirectedTo(page, hermetic, urlPattern, confirm?)`                                     | left the demo shop for `urlPattern`; hermetic: exactly `next_action.redirect_to_url`, served by the fixture |
 | `expectRedirectedToNextAction(hermetic)`                                                       | hermetic: confirm asked for a redirect and the SDK requested exactly that URL                               |
+| `cancelOnProviderPage(page, checkout, api, link?)`                                             | clicks the provider page's cancel link; back on `return_url` with `status=failed`, shop shows it            |
+| `expectShopShowsFailure(page, checkout, api)`                                                  | payment is `failed`, and the shop's return page says so (SDK `retrievePaymentIntent`)                       |
 | `expectCheckoutTitle(page)`, `expectPaymentElementLoaded(page, sdk)`                           | page title rendered / payment element iframe loaded                                                         |
 | `captureConsoleErrors(page)`                                                                   | records explicit `console.error` calls in the top window. Call before `goto`                                |
 
@@ -352,7 +354,10 @@ the page, all iframes and popups:
 
 1. `recordings/base/*.json`: card checkout on the Stripe profile — `clientList` (card, no saved
    methods), `sdkConfigs` (no `raw_configs`, so no superposition required fields), `sessionTokens` (no
-   wallets), `confirm` (`succeeded`), `retrieve`, `accountPaymentMethods`, `customerPaymentMethods`.
+   wallets), `confirm` (`succeeded`), `retrieve`, `accountPaymentMethods`, `customerPaymentMethods`,
+   and `redirectResponse`: the router endpoint a provider returns to. A stubbed provider page links to
+   it with `?hermetic_outcome=succeeded|failed`; the confirm route must keep the SDK's `return_url`
+   (`"intentPatch": { "return_url": "{{request.body.return_url}}" }`).
 2. `recordings/<group>/_group.json`: optional.
 3. `recordings/<group>/<spec>.json`: optional, **auto-loaded** for `e2e/<group>/<spec>.spec.ts`.
 4. `test.use({ hermeticFixtures: [...] })`: explicit extra files.

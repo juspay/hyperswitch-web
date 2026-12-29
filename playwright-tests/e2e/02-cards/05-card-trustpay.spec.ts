@@ -13,10 +13,12 @@ import {
   connectorEnum,
   expectConfirmedWith,
   expectRedirectedToNextAction,
+  payAndCaptureConfirm,
+  RETURN_ORIGIN,
   typeCard,
-  waitForConfirm,
   type TestCredentials,
 } from "../../fixtures";
+import { HYPERSWITCH_API_URL } from "../../fixtures/env";
 
 // Each test creates its own intent on the Trustpay profile with the given authentication type.
 const body = (
@@ -55,27 +57,37 @@ test.describe("Trustpay Card Payment flow test", () => {
     page,
     hermetic,
   }) => {
-    await checkout.open({ body: body(credentials, "three_ds") });
+    const shop = await checkout.open({
+      body: body(credentials, "three_ds"),
+    });
 
     await typeCard(sdk, trustpayCards.threeDSCard);
-    const confirm = waitForConfirm(page);
-    await sdk.submit();
+    const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
 
-    // The hard assertions are that confirm succeeded and, in hermetic mode, that
-    // the SDK followed next_action.redirect_to_url. The Trustpay challenge frame
-    // (#tp-iframe) is only checked if it is present (the hermetic redirect page is
-    // a blank stub), and only after confirm has answered and the resulting
-    // navigation has settled, so the check isn't racing the click.
-    expect((await confirm).ok()).toBe(true);
+    // The router can answer 200 for a payment that never reached the challenge
+    // (e.g. `processing` after a Trustpay 502), so check the answer itself.
+    expect(confirm.status).toBe(200);
+    expect(confirm.body).toMatchObject({
+      status: "requires_customer_action",
+      next_action: {
+        type: "redirect_to_url",
+        redirect_to_url: expect.any(String),
+      },
+    });
     await expectRedirectedToNextAction(hermetic);
-    await page.waitForLoadState();
-    if (
-      (await page
-        .locator("#tp-iframe")
-        .count()
-        .catch(() => 0)) > 0
-    ) {
-      await expect(page.locator("#tp-iframe")).toBeVisible();
+
+    if (!hermetic.enabled) {
+      // Live only: the router's redirect page forwards to the 3DS provider. The
+      // shopper must end up there, not on the shop, the router or return_url.
+      const ours = [
+        new URL(shop.url).origin,
+        new URL(HYPERSWITCH_API_URL).origin,
+        RETURN_ORIGIN,
+      ];
+      await page.waitForURL(
+        (url) => url.protocol === "https:" && !ours.includes(url.origin),
+        { timeout: 30_000, waitUntil: "commit" },
+      );
     }
   });
 
