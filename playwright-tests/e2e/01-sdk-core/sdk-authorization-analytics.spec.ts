@@ -3,6 +3,9 @@ import { test, expect, paymentBody } from "../../fixtures";
 import { CLIENT_BASE_URL, SDK_URL } from "../../fixtures/env";
 import { savedCard } from "./payment-method-analytics-helpers";
 
+// @hermetic-only: the host page here sets no customBackendUrl, and the update tests
+// rely on injected router responses, so these can't run against a real router. They
+// also need an SDK server started with ENABLE_LOGGING=true (playwright.config.ts does).
 test.use({
   launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] },
 });
@@ -71,7 +74,10 @@ for (const { name, key, token, merchantId, paymentId } of [
     paymentId: "pay_A",
   },
 ]) {
-  test(`merchant identity: ${name}`, async ({ context, page }) => {
+  test(`merchant identity: ${name} @hermetic-only`, async ({
+    context,
+    page,
+  }) => {
     const rows = await captureLogs(context);
     await openHost(page);
     await page.evaluate(
@@ -101,7 +107,7 @@ for (const { name, key, token, merchantId, paymentId } of [
   });
 }
 
-test("Apple Pay bridge logs retain token identity", async ({
+test("Apple Pay bridge logs retain token identity @hermetic-only", async ({
   context,
   page,
 }) => {
@@ -143,7 +149,7 @@ test("Apple Pay bridge logs retain token identity", async ({
     ]);
 });
 
-test("headless payment-method session logs use the token's merchant", async ({
+test("headless payment-method session logs use the token's merchant @hermetic-only", async ({
   context,
   page,
   hermetic,
@@ -186,7 +192,7 @@ test("headless payment-method session logs use the token's merchant", async ({
 
 for (const merchantKey of ["embedded", "explicit"]) {
   for (const surface of ["pazeWallet", "plaidSDK", "voucherData", "qrData"]) {
-    test(`fullscreen ${surface} logs retain token identity with ${merchantKey} key`, async ({
+    test(`fullscreen ${surface} logs retain token identity with ${merchantKey} key @hermetic-only`, async ({
       context,
       page,
       api,
@@ -341,7 +347,13 @@ for (const mode of [
   "legacy-update",
   "failed-update",
 ]) {
-  test(mode, async ({ context, page, api, credentials, hermetic }) => {
+  test(`${mode} @hermetic-only`, async ({
+    context,
+    page,
+    api,
+    credentials,
+    hermetic,
+  }) => {
     const rows = await captureLogs(context);
     hermetic.override("sessionTokens", { session_token: [] });
     hermetic.override("clientList", (route) => ({
@@ -527,7 +539,7 @@ for (const mode of [
   });
 }
 
-test("management logs use the payment-method session without overwriting payment logs", async ({
+test("management logs use the payment-method session without overwriting payment logs @hermetic-only", async ({
   context,
   page,
   hermetic,

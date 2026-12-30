@@ -1,0 +1,205 @@
+{
+  "_source": "synthetic",
+  "_note": "SEPA direct debit via Stripe (bank_debit / sepa) on the Stripe profile. sdkConfigs carries a minimal superposition raw_configs that makes the IBAN required, so the SDK renders the field it collects on sandbox; the other fields Stripe requires (billing name, billing email; hyperswitch payment_connector_required_fields.rs) are prefilled by the intent. The payment is created with mandate_data (intent_data.mandate_payment, payment_type new_mandate), which makes the SDK send the shopper's mandate acceptance. A debit has no next_action: confirm answers `processing`, as Stripe does until the bank settles, and the SDK itself goes to return_url?status=... Replace with a RECORD=1 capture when the Stripe test account has SEPA debit enabled.",
+  "routes": [
+    {
+      "name": "clientList",
+      "method": "GET",
+      "path": "/payments/:paymentId/client",
+      "status": 200,
+      "body": {
+        "payment_methods_enabled": [
+          {
+            "payment_method": "card",
+            "payment_method_type": "credit",
+            "card_networks": [
+              "Visa",
+              "Mastercard",
+              "AmericanExpress",
+              "DinersClub",
+              "Discover",
+              "JCB",
+              "UnionPay"
+            ],
+            "payment_experience": [],
+            "customer_acceptance_support": "supported"
+          },
+          {
+            "payment_method": "card",
+            "payment_method_type": "debit",
+            "card_networks": [
+              "Visa",
+              "Mastercard",
+              "AmericanExpress",
+              "DinersClub",
+              "Discover",
+              "JCB",
+              "UnionPay"
+            ],
+            "payment_experience": [],
+            "customer_acceptance_support": "supported"
+          },
+          {
+            "payment_method": "bank_debit",
+            "payment_method_type": "sepa",
+            "payment_experience": [],
+            "customer_acceptance_support": "unsupported"
+          }
+        ],
+        "customer_payment_methods": [],
+        "intent_data": {
+          "currency": "{{intent.currency}}",
+          "amount": "{{intent.amount}}",
+          "customer_id": "{{intent.customer_id}}",
+          "email": "{{intent.email}}",
+          "billing": "{{intent.billing}}",
+          "shipping": "{{intent.shipping}}",
+          "merchant_name": "Hermetic Test Merchant",
+          "payment_type": "new_mandate",
+          "mandate_payment": "{{intent.mandate_data.mandate_type}}",
+          "setup_future_usage": "{{intent.setup_future_usage}}",
+          "is_tax_calculation_enabled": false,
+          "is_guest_customer": false,
+          "installment_options": null
+        },
+        "sdk_next_action": {
+          "next_action": null,
+          "should_block_confirm": false
+        }
+      }
+    },
+    {
+      "name": "sdkConfigs",
+      "method": "GET",
+      "path": "/v1/sdk/configs/web/sdk_config.json",
+      "status": 200,
+      "body": {
+        "payment_methods": [
+          {
+            "payment_method": "card",
+            "payment_method_types": [
+              {
+                "payment_method_type": "credit",
+                "payment_method_criteria": "connector",
+                "criteria_rules": [
+                  {
+                    "criteria_value": "default",
+                    "eligible_connectors": [
+                      "stripe"
+                    ]
+                  }
+                ]
+              },
+              {
+                "payment_method_type": "debit",
+                "payment_method_criteria": "connector",
+                "criteria_rules": [
+                  {
+                    "criteria_value": "default",
+                    "eligible_connectors": [
+                      "stripe"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "payment_method": "bank_debit",
+            "payment_method_types": [
+              {
+                "payment_method_type": "sepa",
+                "payment_method_criteria": "connector",
+                "criteria_rules": [
+                  {
+                    "criteria_value": "default",
+                    "eligible_connectors": [
+                      "stripe"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "account_config": {
+          "profile": {
+            "vaulting_action": "skip",
+            "collect_shipping_details_from_wallet_connector": false,
+            "collect_billing_details_from_wallet_connector": false,
+            "always_collect_shipping_details_from_wallet_connector": false,
+            "always_collect_billing_details_from_wallet_connector": false
+          }
+        },
+        "context_used": {
+          "profile_id": "{{intent.profile_id}}",
+          "processor_merchant_id": "{{merchant_id}}",
+          "organization_id": "org_hermetic"
+        },
+        "raw_configs": {
+          "default_configs": {},
+          "contexts": [
+            {
+              "condition": {
+                "connector": "stripe",
+                "payment_method": "BankDebit",
+                "payment_method_type": "Sepa"
+              },
+              "override_with_keys": [
+                "stripe_sepa_debit"
+              ]
+            }
+          ],
+          "overrides": {
+            "stripe_sepa_debit": {
+              "payment_method_data.bank_debit.sepa_bank_debit.iban._is_required": true,
+              "payment_method_data.bank_debit.sepa_bank_debit.iban._confirm_request_write_path": "payment_method_data.bank_debit.sepa_bank_debit.iban",
+              "payment_method_data.bank_debit.sepa_bank_debit.iban._default_label_text": "IBAN",
+              "payment_method_data.bank_debit.sepa_bank_debit.iban._field_display_order": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "confirm",
+      "method": "POST",
+      "path": "/payments/:paymentId/confirm",
+      "status": 200,
+      "intentPatch": {
+        "status": "{{response.status}}",
+        "return_url": "{{request.body.return_url}}"
+      },
+      "body": {
+        "payment_id": "{{intent.payment_id}}",
+        "merchant_id": "{{merchant_id}}",
+        "status": "processing",
+        "amount": "{{intent.amount}}",
+        "net_amount": "{{intent.amount}}",
+        "amount_capturable": "{{intent.amount}}",
+        "amount_received": null,
+        "connector": "stripe",
+        "client_secret": "{{intent.client_secret}}",
+        "created": "{{intent.created}}",
+        "currency": "{{intent.currency}}",
+        "customer_id": "{{intent.customer_id}}",
+        "description": "{{intent.description}}",
+        "capture_method": "{{intent.capture_method}}",
+        "payment_method": "bank_debit",
+        "payment_method_type": "sepa",
+        "payment_method_data": null,
+        "payment_experience": null,
+        "authentication_type": "{{intent.authentication_type}}",
+        "next_action": null,
+        "manual_retry_allowed": null,
+        "connector_transaction_id": "hermetic_stripe_txn",
+        "error_code": null,
+        "error_message": null,
+        "profile_id": "{{intent.profile_id}}",
+        "billing": "{{intent.billing}}",
+        "shipping": "{{intent.shipping}}",
+        "email": "{{intent.email}}"
+      }
+    }
+  ]
+}

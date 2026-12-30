@@ -1,0 +1,188 @@
+{
+  "_source": "synthetic",
+  "_note": "Affirm and Afterpay / Clearpay via Stripe (pay_later, redirect_to_url) on the Stripe profile. confirm answers requires_customer_action + next_action.redirect_to_url on Stripe's redirect host, where a stand-in for Stripe's test-mode page offers its two links, \"Authorize Test Payment\" and \"Fail Test Payment\"; both go through base/redirect-response.json back to the return_url the SDK confirmed with. Replace with a RECORD=1 capture when the Stripe test account has both methods enabled.",
+  "routes": [
+    {
+      "name": "clientList",
+      "method": "GET",
+      "path": "/payments/:paymentId/client",
+      "status": 200,
+      "body": {
+        "payment_methods_enabled": [
+          {
+            "payment_method": "card",
+            "payment_method_type": "credit",
+            "card_networks": [
+              "Visa",
+              "Mastercard",
+              "AmericanExpress",
+              "DinersClub",
+              "Discover",
+              "JCB",
+              "UnionPay"
+            ],
+            "payment_experience": [],
+            "customer_acceptance_support": "supported"
+          },
+          {
+            "payment_method": "card",
+            "payment_method_type": "debit",
+            "card_networks": [
+              "Visa",
+              "Mastercard",
+              "AmericanExpress",
+              "DinersClub",
+              "Discover",
+              "JCB",
+              "UnionPay"
+            ],
+            "payment_experience": [],
+            "customer_acceptance_support": "supported"
+          },
+          {
+            "payment_method": "pay_later",
+            "payment_method_type": "affirm",
+            "payment_experience": [
+              "redirect_to_url"
+            ],
+            "customer_acceptance_support": "unsupported"
+          },
+          {
+            "payment_method": "pay_later",
+            "payment_method_type": "afterpay_clearpay",
+            "payment_experience": [
+              "redirect_to_url"
+            ],
+            "customer_acceptance_support": "unsupported"
+          }
+        ],
+        "customer_payment_methods": [],
+        "intent_data": {
+          "currency": "{{intent.currency}}",
+          "amount": "{{intent.amount}}",
+          "customer_id": "{{intent.customer_id}}",
+          "email": "{{intent.email}}",
+          "billing": "{{intent.billing}}",
+          "shipping": "{{intent.shipping}}",
+          "merchant_name": "Hermetic Test Merchant",
+          "payment_type": "normal",
+          "mandate_payment": null,
+          "setup_future_usage": "{{intent.setup_future_usage}}",
+          "is_tax_calculation_enabled": false,
+          "is_guest_customer": false,
+          "installment_options": null
+        },
+        "sdk_next_action": {
+          "next_action": null,
+          "should_block_confirm": false
+        }
+      }
+    },
+    {
+      "name": "confirm",
+      "method": "POST",
+      "path": "/payments/:paymentId/confirm",
+      "status": 200,
+      "intentPatch": {
+        "status": "{{response.status}}",
+        "return_url": "{{request.body.return_url}}"
+      },
+      "body": {
+        "payment_id": "{{intent.payment_id}}",
+        "merchant_id": "{{merchant_id}}",
+        "status": "requires_customer_action",
+        "amount": "{{intent.amount}}",
+        "net_amount": "{{intent.amount}}",
+        "amount_capturable": "{{intent.amount}}",
+        "amount_received": null,
+        "connector": "stripe",
+        "client_secret": "{{intent.client_secret}}",
+        "created": "{{intent.created}}",
+        "currency": "{{intent.currency}}",
+        "customer_id": "{{intent.customer_id}}",
+        "description": "{{intent.description}}",
+        "capture_method": "{{intent.capture_method}}",
+        "payment_method": "pay_later",
+        "payment_method_type": "affirm",
+        "payment_method_data": null,
+        "payment_experience": "redirect_to_url",
+        "authentication_type": "{{intent.authentication_type}}",
+        "next_action": {
+          "type": "redirect_to_url",
+          "redirect_to_url": "https://pm-redirects.stripe.com/authorize/acct_hermetic/pa_nonce_affirm_{{intent.payment_id}}"
+        },
+        "manual_retry_allowed": null,
+        "connector_transaction_id": "hermetic_stripe_txn",
+        "error_code": null,
+        "error_message": null,
+        "profile_id": "{{intent.profile_id}}",
+        "billing": "{{intent.billing}}",
+        "shipping": "{{intent.shipping}}",
+        "email": "{{intent.email}}"
+      },
+      "match": {
+        "body": {
+          "payment_method": "pay_later",
+          "payment_method_type": "affirm"
+        }
+      }
+    },
+    {
+      "name": "confirm",
+      "method": "POST",
+      "path": "/payments/:paymentId/confirm",
+      "status": 200,
+      "intentPatch": {
+        "status": "{{response.status}}",
+        "return_url": "{{request.body.return_url}}"
+      },
+      "body": {
+        "payment_id": "{{intent.payment_id}}",
+        "merchant_id": "{{merchant_id}}",
+        "status": "requires_customer_action",
+        "amount": "{{intent.amount}}",
+        "net_amount": "{{intent.amount}}",
+        "amount_capturable": "{{intent.amount}}",
+        "amount_received": null,
+        "connector": "stripe",
+        "client_secret": "{{intent.client_secret}}",
+        "created": "{{intent.created}}",
+        "currency": "{{intent.currency}}",
+        "customer_id": "{{intent.customer_id}}",
+        "description": "{{intent.description}}",
+        "capture_method": "{{intent.capture_method}}",
+        "payment_method": "pay_later",
+        "payment_method_type": "afterpay_clearpay",
+        "payment_method_data": null,
+        "payment_experience": "redirect_to_url",
+        "authentication_type": "{{intent.authentication_type}}",
+        "next_action": {
+          "type": "redirect_to_url",
+          "redirect_to_url": "https://pm-redirects.stripe.com/authorize/acct_hermetic/pa_nonce_afterpay_clearpay_{{intent.payment_id}}"
+        },
+        "manual_retry_allowed": null,
+        "connector_transaction_id": "hermetic_stripe_txn",
+        "error_code": null,
+        "error_message": null,
+        "profile_id": "{{intent.profile_id}}",
+        "billing": "{{intent.billing}}",
+        "shipping": "{{intent.shipping}}",
+        "email": "{{intent.email}}"
+      },
+      "match": {
+        "body": {
+          "payment_method": "pay_later",
+          "payment_method_type": "afterpay_clearpay"
+        }
+      }
+    },
+    {
+      "name": "redirectPage",
+      "method": "GET",
+      "url": "https://pm-redirects.stripe.com/**",
+      "status": 200,
+      "contentType": "text/html",
+      "body": "<!doctype html><html><head><title>Stripe test payment page (hermetic stand-in)</title></head><body><h1>Test payment page</h1><p><a href=\"{{api_url}}/payments/{{intent.payment_id}}/{{merchant_id}}/redirect/response/stripe?hermetic_outcome=succeeded\">Authorize Test Payment</a></p><p><a href=\"{{api_url}}/payments/{{intent.payment_id}}/{{merchant_id}}/redirect/response/stripe?hermetic_outcome=failed\">Fail Test Payment</a></p></body></html>"
+    }
+  ]
+}

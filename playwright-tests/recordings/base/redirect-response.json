@@ -1,0 +1,38 @@
+{
+  "_source": "synthetic",
+  "_note": "The router endpoint a provider sends the shopper back to. A stubbed provider page links here with ?hermetic_outcome=succeeded|failed; the hermetic intent moves to that status and the browser goes to return_url?status=..., as the router does. Only works for confirm routes that keep the SDK's return_url (intentPatch.return_url = {{request.body.return_url}}).",
+  "routes": [
+    {
+      "name": "redirectResponse",
+      "method": "GET",
+      "path": "/payments/:paymentId/:merchantId/redirect/response/:connector",
+      "match": {
+        "query": {
+          "hermetic_outcome": "succeeded"
+        }
+      },
+      "status": 200,
+      "contentType": "text/html",
+      "intentPatch": {
+        "status": "succeeded"
+      },
+      "body": "<!doctype html><html><head><title>Redirecting (hermetic stand-in)</title></head><body><script>location.replace(\"{{intent.return_url}}?status=succeeded&payment_id={{intent.payment_id}}&payment_intent_client_secret={{intent.client_secret}}\");</script></body></html>"
+    },
+    {
+      "name": "redirectResponse",
+      "method": "GET",
+      "path": "/payments/:paymentId/:merchantId/redirect/response/:connector",
+      "match": {
+        "query": {
+          "hermetic_outcome": "failed"
+        }
+      },
+      "status": 200,
+      "contentType": "text/html",
+      "intentPatch": {
+        "status": "failed"
+      },
+      "body": "<!doctype html><html><head><title>Redirecting (hermetic stand-in)</title></head><body><script>location.replace(\"{{intent.return_url}}?status=failed&payment_id={{intent.payment_id}}&payment_intent_client_secret={{intent.client_secret}}\");</script></body></html>"
+    }
+  ]
+}

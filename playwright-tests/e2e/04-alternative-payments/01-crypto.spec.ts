@@ -12,6 +12,7 @@ import {
   expect,
   paymentBody,
   connectorEnum,
+  cancelOnProviderPage,
   expectCheckoutTitle,
   expectConfirmRequest,
   expectPaymentElementLoaded,
@@ -63,4 +64,27 @@ test.describe("Cryptopay crypto payment flow", () => {
       confirm,
     );
   });
+
+  // Hermetic only: the real page can't be cancelled reliably from a test
+  // (Cryptopay never redirects on sandbox, see above). The stub's cancel link
+  // takes the route the router gives a cancelled payment.
+  test(
+    "should return the shopper with a failed payment when the crypto invoice is cancelled",
+    { tag: "@hermetic-only" },
+    async ({ page, sdk, hermetic, checkout, api }) => {
+      await sdk.selectPaymentMethodOrSkip("Crypto");
+      const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
+      expectConfirmRequest(confirm, {
+        payment_method: "crypto",
+        payment_method_type: "crypto_currency",
+      });
+      await expectRedirectedTo(
+        page,
+        hermetic,
+        /cryptopay\.me\/invoices/,
+        confirm,
+      );
+      await cancelOnProviderPage(page, checkout, api);
+    },
+  );
 });

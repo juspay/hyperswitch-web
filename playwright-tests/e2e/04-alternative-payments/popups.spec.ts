@@ -79,7 +79,7 @@ const LIVE_SETUP = {
   paypalRedirect:
     "PayPal (redirect_to_url) is not offered on the TrueLayer profile: merchant-setup.js EXTRA_CONNECTORS_FOR_PROFILE adds it from creds.json's 'paypal' entry",
   truelayer:
-    "TrueLayer Pay by Bank (open_banking / open_banking, redirect_to_url) is not offered on the TrueLayer profile",
+    "TrueLayer Pay by Bank (bank_redirect / open_banking, redirect_to_url) is not offered on the TrueLayer profile",
   plaid:
     "Plaid open banking (open_banking/open_banking_pis) is not provisioned: setup/merchant-setup.js creates " +
     "no Plaid connector, so the SDK offers no 'Open Banking' method",
@@ -449,7 +449,7 @@ test.describe("PayPal redirect cancelled, then TrueLayer", () => {
       api,
       hermetic,
       opened,
-      "open_banking",
+      "bank_redirect",
       "open_banking",
       "redirect_to_url",
       LIVE_SETUP.truelayer,
@@ -495,12 +495,14 @@ test.describe("PayPal redirect cancelled, then TrueLayer", () => {
     // client secret): pay with TrueLayer.
     await page.goto(opened.url);
     await sdk.selectPaymentMethod("Pay by Bank");
+    await sdk.waitForMethodForm();
     const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
 
     // The SDK asked for a redirect…
     expect(confirm.request).toMatchObject({
-      payment_method: "open_banking",
+      payment_method: "bank_redirect",
       payment_method_type: "open_banking",
+      payment_method_data: { bank_redirect: { open_banking: {} } },
     });
     // …and the router must not answer with an SDK flow left over from the cancelled PayPal attempt.
     expect(confirm.status).toBe(200);
@@ -532,8 +534,11 @@ test.describe("PayPal redirect cancelled, then TrueLayer", () => {
 /**
  * Live only: drives TrueLayer's sandbox hosted payment page until it hands the shopper back to
  * the demo shop: pick the "Mock UK Payments - Redirect Flow" bank, log in to the mock bank as
- * `test_executed` (TrueLayer's sandbox user whose payments execute), and accept each
- * continue/confirm step on the way.
+ * `test_executed` (TrueLayer's sandbox user whose payments execute; the mock bank asks for a
+ * password or for some digits of a PIN, and takes any value), and accept each
+ * continue/confirm step on the way. For a returning shopper TrueLayer skips the bank list and
+ * opens its review page with the saved bank already selected; that one continues with
+ * "Open <bank> on this device" (the alternative is a QR code for the phone).
  */
 async function completeTrueLayerSandboxPayment(page: Page): Promise<void> {
   const deadline = Date.now() + 120_000;
@@ -549,16 +554,33 @@ async function completeTrueLayerSandboxPayment(page: Page): Promise<void> {
       );
     }
     const mockBank = page.getByText(/mock uk payments.*redirect/i);
+    const openOnThisDevice = page.getByRole("button", {
+      name: /^open .* on this device$/i,
+    });
+    const mockBankSelected = page.getByRole("button", {
+      name: /mock uk payments.*redirect.*currently selected/i,
+    });
     const username = page.getByRole("textbox", { name: /user ?name/i });
     const password = page.getByLabel(/password/i);
+    // One box per PIN digit ("1st", "2nd", …); only the requested ones are enabled.
+    const pinDigits = page.getByRole("textbox", {
+      name: /^\d(st|nd|rd|th)$/,
+      disabled: false,
+    });
     const next = page.getByRole("button", {
       name: /^(continue|allow|confirm|approve|submit|log ?in|sign ?in|authori[sz]e|pay)/i,
     });
-    if (await visible(mockBank)) {
+    if (await visible(openOnThisDevice)) {
+      await openOnThisDevice.first().click();
+    } else if (
+      (await visible(mockBank)) &&
+      !(await visible(mockBankSelected))
+    ) {
       await mockBank.first().click();
     } else if (await visible(username)) {
       await username.first().fill(TRUELAYER_SANDBOX_USER);
       if (await visible(password)) await password.first().fill("password");
+      for (const digit of await pinDigits.all()) await digit.fill("1");
       await next.first().click();
     } else if (await visible(next)) {
       await next.first().click();

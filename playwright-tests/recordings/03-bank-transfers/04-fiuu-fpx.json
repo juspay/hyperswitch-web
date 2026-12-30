@@ -1,6 +1,6 @@
 {
   "_source": "synthetic",
-  "_note": "Fiuu Online Banking FPX (bank_redirect / online_banking_fpx) on the Fiuu profile. Synthetic, modelled on the SDK's clientList decoder (PaymentMethodsRecord.itemToObjMapperFromClientList) and confirm next_action handling (PaymentHelpers.res / PaymentConfirmTypes.res). confirm answers requires_customer_action + next_action.redirect_to_url; the redirect target host is the one the spec asserts (or *.hermetic.invalid where the live host is unknown) and is served a stub page. Replace with a RECORD=1 capture when sandbox credentials are available.",
+  "_note": "Fiuu Online Banking FPX (bank_redirect / online_banking_fpx) on the Fiuu profile. Synthetic, modelled on the SDK's clientList decoder (PaymentMethodsRecord.itemToObjMapperFromClientList) and confirm next_action handling (PaymentHelpers.res / PaymentConfirmTypes.res). confirm answers requires_customer_action + next_action.redirect_to_url; the redirect target host is the one the spec asserts (or *.hermetic.invalid where the live host is unknown) and is served a stub page. Replace with a RECORD=1 capture when sandbox credentials are available. The stub page's \"Cancel and return to merchant\" link goes through base/redirect-response.json back to the return_url the SDK confirmed with, status=failed.",
   "routes": [
     {
       "name": "clientList",
@@ -74,7 +74,8 @@
       "path": "/payments/:paymentId/confirm",
       "status": 200,
       "intentPatch": {
-        "status": "{{response.status}}"
+        "status": "{{response.status}}",
+        "return_url": "{{request.body.return_url}}"
       },
       "body": {
         "payment_id": "{{intent.payment_id}}",
@@ -116,7 +117,7 @@
       "url": "https://fiuu.hermetic.invalid/**",
       "status": 200,
       "contentType": "text/html",
-      "body": "<!doctype html><html><head><title>Fiuu FPX (hermetic stub)</title></head><body><h1>Fiuu FPX</h1><p>Hermetic stub of the third-party redirect page. The real page is only exercised on the live tier.</p></body></html>"
+      "body": "<!doctype html><html><head><title>Fiuu FPX (hermetic stub)</title></head><body><h1>Fiuu FPX</h1><p>Hermetic stub of the third-party redirect page. The real page is only exercised on the live tier.</p><p><a href=\"{{api_url}}/payments/{{intent.payment_id}}/{{merchant_id}}/redirect/response/fiuu?hermetic_outcome=failed\">Cancel and return to merchant</a></p></body></html>"
     }
   ]
 }

@@ -117,6 +117,11 @@ const EXTRA_CONNECTORS_FOR_PROFILE = {
   ],
 };
 
+// Connectors whose profile allows another attempt on a failed payment. TrueLayer:
+// cancelling PayPal leaves the payment `failed`, and without this the router
+// refuses the Pay by Bank attempt that popups.spec.ts makes next (IR_16).
+const MANUAL_RETRY_PROFILES = ["truelayer"];
+
 // ---------------------------------------------------------------------------
 // Whitelist of connectors actually used by the web SDK e2e tests.
 //
@@ -194,7 +199,9 @@ const CONNECTOR_PAYMENT_METHODS = {
   ],
 
   // ── Stripe ──────────────────────────────────────────────────────────────
-  // Card coverage + Bancontact redirect + Klarna pay_later (via Stripe).
+  // Card coverage + Bancontact redirect + pay_later (Klarna, Affirm, Afterpay /
+  // Clearpay) + SEPA direct debit, all via Stripe. The Stripe test account must
+  // have each method enabled, or its confirm fails.
   stripe: [
     {
       payment_method: "card",
@@ -245,6 +252,35 @@ const CONNECTOR_PAYMENT_METHODS = {
           minimum_amount: 100,
           maximum_amount: 99999999,
           recurring_enabled: false,
+          installment_payment_enabled: false,
+        },
+        {
+          payment_method_type: "affirm",
+          payment_experience: "redirect_to_url",
+          minimum_amount: 100,
+          maximum_amount: 99999999,
+          recurring_enabled: false,
+          installment_payment_enabled: false,
+        },
+        {
+          payment_method_type: "afterpay_clearpay",
+          payment_experience: "redirect_to_url",
+          minimum_amount: 100,
+          maximum_amount: 99999999,
+          recurring_enabled: false,
+          installment_payment_enabled: false,
+        },
+      ],
+    },
+    {
+      payment_method: "bank_debit",
+      payment_method_types: [
+        {
+          payment_method_type: "sepa",
+          minimum_amount: 100,
+          maximum_amount: 99999999,
+          // Stripe debits a new IBAN only under a mandate (05-stripe-sepa-debit.spec.ts).
+          recurring_enabled: true,
           installment_payment_enabled: false,
         },
       ],
@@ -422,11 +458,12 @@ const CONNECTOR_PAYMENT_METHODS = {
   ],
 
   // ── TrueLayer ────────────────────────────────────────────────────────────
-  // Pay by Bank (open_banking / open_banking, GBP): redirects to TrueLayer's
-  // hosted payment page.
+  // Pay by Bank (bank_redirect / open_banking, GBP): redirects to TrueLayer's
+  // hosted payment page. The router files the open_banking type under
+  // bank_redirect; its open_banking method only takes open_banking_pis (Plaid).
   truelayer: [
     {
-      payment_method: "open_banking",
+      payment_method: "bank_redirect",
       payment_method_types: [
         {
           payment_method_type: "open_banking",
@@ -756,6 +793,9 @@ async function createBusinessProfile(
       body: JSON.stringify({
         profile_name: profileName,
         return_url: profileReturnUrl(),
+        ...(MANUAL_RETRY_PROFILES.includes(connectorName) && {
+          is_manual_retry_enabled: true,
+        }),
       }),
     },
   );
