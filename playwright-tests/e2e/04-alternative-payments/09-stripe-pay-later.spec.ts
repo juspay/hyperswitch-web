@@ -51,13 +51,6 @@ for (const { name, label, type, data, customer } of METHODS) {
       });
 
       await sdk.selectPaymentMethodOrSkip(label);
-      // The method's form loads lazily, and Pay is ignored until it has mounted: the
-      // button then stays on "Processing..." and no confirm is sent. This text is in it.
-      await expect(sdk.text("After submitting your order").first()).toBeVisible(
-        {
-          timeout: 15_000,
-        },
-      );
       const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
       expectConfirmRequest(confirm, {
         payment_method: "pay_later",

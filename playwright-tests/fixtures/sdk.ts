@@ -62,6 +62,13 @@ export const PAYMENT_METHOD_SELECT_VALUES: Record<string, string> = {
 
 export const PAYMENT_METHOD_WAIT_MS = 15_000;
 
+/**
+ * Present only once a non-card method's form has mounted: PaymentMethodsWrapper's root
+ * (most methods), the redirect notice (bank transfers) or the IBAN field (SEPA debit).
+ * A method whose form has none of these needs its own marker added here.
+ */
+const METHOD_FORM = '.DynamicFields, .InfoElement, [data-testid="iban"]';
+
 /** data-testids rendered inside the card ("vault") iframe rather than the outer payment element. */
 export const CARD_FRAME_TEST_IDS: ReadonlySet<string> = new Set([
   testIds.cardNoInputTestId,
@@ -258,7 +265,7 @@ export class Sdk {
    * methods, so a missing one is an SDK regression or a fixture bug. When
    * offered, clicks the tab (`button.Tab`) or, when the method sits in the
    * "more" dropdown, selects it in `paymentMethodsSelect` via the display-name
-   * -> value map.
+   * -> value map. Then waits for the method's form (waitForMethodForm).
    */
   async selectPaymentMethodOrSkip(
     methodName: string,
@@ -326,13 +333,25 @@ export class Sdk {
       .filter({ hasText: methodName });
     if (await tab.count()) {
       await this.text(methodName).first().click({ force: true });
-      return;
+    } else {
+      const value =
+        PAYMENT_METHOD_SELECT_VALUES[methodName] ?? methodName.toLowerCase();
+      const select = this.field(testIds.paymentMethodDropDownTestId);
+      await expect(select).toBeAttached();
+      await select.selectOption(value, { force: true });
     }
-    const value =
-      PAYMENT_METHOD_SELECT_VALUES[methodName] ?? methodName.toLowerCase();
-    const select = this.field(testIds.paymentMethodDropDownTestId);
-    await expect(select).toBeAttached();
-    await select.selectOption(value, { force: true });
+    // The card form is not lazy, and typing the card already waits for it.
+    if (methodName !== "Card") await this.waitForMethodForm();
+  }
+
+  /**
+   * Waits for the form of a non-card payment method. The forms are lazy chunks, and
+   * the SDK ignores Pay until the form has mounted: the button then stays on
+   * "Processing..." and no confirm is sent. selectPaymentMethodOrSkip() calls this;
+   * call it yourself after selectPaymentMethod().
+   */
+  async waitForMethodForm({ timeout = 15_000 } = {}): Promise<void> {
+    await expect(this.find(METHOD_FORM).first()).toBeAttached({ timeout });
   }
 
   // ── Overlays ─────────────────────────────────────────────────────────────

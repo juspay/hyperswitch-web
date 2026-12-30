@@ -62,11 +62,6 @@ test.describe("Klarna redirect payment flow", () => {
     await expect(page.locator(PAYMENT_ELEMENT_IFRAME)).toBeVisible();
 
     await sdk.selectPaymentMethodOrSkip("Klarna");
-    // The method's form loads lazily, and Pay is ignored until it has mounted: the
-    // button then stays on "Processing..." and no confirm is sent. This text is in it.
-    await expect(sdk.text("After submitting your order").first()).toBeVisible({
-      timeout: 15_000,
-    });
 
     const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
     expect(confirm.request.payment_method).toBe("pay_later");

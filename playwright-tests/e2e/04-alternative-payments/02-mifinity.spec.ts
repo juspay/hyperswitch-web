@@ -23,12 +23,25 @@ import {
   expectPaymentElementLoaded,
   expectRedirectedTo,
   payAndCaptureConfirm,
+  type Sdk,
 } from "../../fixtures";
 
 const MIFINITY_NOT_PROVISIONED =
   "Known environment failure: no mifinity profile was provisioned — either creds.json has no " +
   "mifinity entry, or live-setup failed to create its profile/connector account (see the " +
   '"[setup] Error setting up" log).';
+
+/** Types the date until the picker keeps it: it can drop keys typed right after it mounts. */
+async function enterDateOfBirth(sdk: Sdk, date: string): Promise<void> {
+  const input = sdk.find(
+    `input[placeholder="${testIds.datePickerPlaceHolderText}"]`,
+  );
+  await expect(async () => {
+    await input.clear();
+    await input.pressSequentially(date);
+    await expect(input).toHaveValue(date, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
 
 test.describe("Mifinity wallet payment flow", () => {
   test.beforeEach(async ({ checkout, credentials }) => {
@@ -74,9 +87,7 @@ test.describe("Mifinity wallet payment flow", () => {
     const formattedDate = `${String(today.getDate()).padStart(2, "0")}-${String(
       today.getMonth() + 1,
     ).padStart(2, "0")}-${today.getFullYear()}`;
-    await sdk
-      .find(`input[placeholder="${testIds.datePickerPlaceHolderText}"]`)
-      .pressSequentially(formattedDate);
+    await enterDateOfBirth(sdk, formattedDate);
     await sdk.submit();
 
     await expect(
@@ -92,9 +103,7 @@ test.describe("Mifinity wallet payment flow", () => {
     hermetic,
   }) => {
     await sdk.selectPaymentMethodOrSkip("Mifinity");
-    await sdk
-      .find(`input[placeholder="${testIds.datePickerPlaceHolderText}"]`)
-      .pressSequentially("30-04-2000");
+    await enterDateOfBirth(sdk, "30-04-2000");
 
     const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
     expectConfirmRequest(confirm, {

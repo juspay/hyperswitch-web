@@ -64,7 +64,9 @@ test.describe("Stripe SEPA direct debit payment flow", () => {
     await checkout.open({
       body: paymentBody({
         profile_id: credentials.profileId(connectorEnum.STRIPE),
-        customer_id: "stripe_sepa_debit_user",
+        // New for every payment: with a saved debit the checkout would open on the
+        // saved-methods screen, where a live run would skip SEPA as "not offered".
+        customer_id: `stripe_sepa_debit_${Date.now()}`,
         currency: "EUR",
         setup_future_usage: "off_session",
         mandate_data: {

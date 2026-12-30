@@ -495,6 +495,7 @@ test.describe("PayPal redirect cancelled, then TrueLayer", () => {
     // client secret): pay with TrueLayer.
     await page.goto(opened.url);
     await sdk.selectPaymentMethod("Pay by Bank");
+    await sdk.waitForMethodForm();
     const confirm = await payAndCaptureConfirm(page, sdk, hermetic);
 
     // The SDK asked for a redirect…
