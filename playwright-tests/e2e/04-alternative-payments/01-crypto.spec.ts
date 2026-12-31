@@ -108,10 +108,12 @@ test("optional Ethereum USDC funding keeps the Cryptopay invoice flow intact", a
   await expect(panel.locator("a").first()).toBeHidden();
   await summary.click();
   const links = panel.getByRole("link");
-  await expect(links).toHaveCount(2);
+  await expect(links).toHaveCount(4);
   const urls = [
     "https://www.bitpont.com/swap/ethereum/eth/usdc/",
     "https://www.bitpont.com/bridge/base/usdc/ethereum/usdc/",
+    "https://www.bitpont.com/bridge/arbitrum/usdc/ethereum/usdc/",
+    "https://www.bitpont.com/bridge/evm-56/usdc/ethereum/usdc/",
   ];
   expect(visits).toEqual([]);
   for (const [index, url] of urls.entries()) {

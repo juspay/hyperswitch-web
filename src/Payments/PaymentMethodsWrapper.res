@@ -168,6 +168,22 @@ let make = (~paymentMethodName: string) => {
           >
             {React.string("Bitpont · USDC (Base) → USDC (Ethereum) ↗")}
           </a>
+          <a
+            className="underline"
+            href="https://www.bitpont.com/bridge/arbitrum/usdc/ethereum/usdc/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {React.string("Bitpont · Arbitrum USDC → USDC (Ethereum) ↗")}
+          </a>
+          <a
+            className="underline"
+            href="https://www.bitpont.com/bridge/evm-56/usdc/ethereum/usdc/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {React.string("Bitpont · Binance-Peg USDC on BNB Smart Chain → USDC (Ethereum) ↗")}
+          </a>
         </div>
       </details>
     | _ => React.null
