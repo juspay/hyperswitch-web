@@ -23,7 +23,7 @@
   },
   "scripts": {
     "pre-commit": "bash .githooks/commit-msg",
-    "build": "NODE_ENV=production webpack --config webpack.common.js",
+    "build": "cross-env NODE_ENV=production webpack --config webpack.common.js",
     "build:v2": "cross-env NODE_ENV=production SDK_VERSION=v2 webpack --config webpack.common.js",
     "build:integ": "cross-env NODE_ENV=production sdkEnv=integ webpack --config webpack.common.js",
     "build:playground": "npm run setup:playground && webpack --config webpack.common.js",
